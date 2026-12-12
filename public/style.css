@@ -1,0 +1,460 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap");
+
+:root {
+  color-scheme: dark;
+  --bg: #090909;
+  --panel: rgba(21, 21, 21, 0.92);
+  --panel-border: #2e2e2e;
+  --text: #f4eeee;
+  --muted: #aaa0a0;
+  --blood: #9f1724;
+  --blood-bright: #d32938;
+  --blood-dark: #520914;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+  background: var(--bg);
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  color: var(--text);
+  font-family: "Inter", system-ui, sans-serif;
+  background:
+    radial-gradient(circle at 75% 20%, rgba(115, 20, 30, 0.16), transparent 32%),
+    linear-gradient(145deg, #050505 0%, #101010 55%, #080808 100%);
+}
+
+body::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.08'/%3E%3C/svg%3E");
+  content: "";
+  opacity: 0.18;
+  pointer-events: none;
+}
+
+.landing-page {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 32px;
+}
+
+.landing-content {
+  width: min(100%, 980px);
+}
+
+.title-lockup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 48px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: #bd9a9d;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+
+.title-lockup h1 {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(4.8rem, 12vw, 8.8rem);
+  font-weight: 700;
+  line-height: 0.72;
+  letter-spacing: -0.055em;
+  text-shadow: 0 0 22px rgba(180, 21, 35, 0.28);
+}
+
+.title-lockup h1 span {
+  color: var(--blood-bright);
+  text-shadow:
+    0 0 10px rgba(211, 41, 56, 0.7),
+    0 0 32px rgba(159, 23, 36, 0.42);
+}
+
+.floating-knife {
+  width: clamp(160px, 25vw, 290px);
+  filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.8));
+  animation: knife-float 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes knife-float {
+  0%,
+  100% {
+    transform: translateY(8px) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-12px) rotate(2deg);
+  }
+}
+
+.landing-copy {
+  max-width: 560px;
+  margin: 48px 0 28px;
+  color: var(--muted);
+  font-size: clamp(1rem, 2vw, 1.18rem);
+  line-height: 1.7;
+}
+
+.landing-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.button {
+  display: inline-flex;
+  min-height: 58px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 14px 28px;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    background 160ms ease;
+}
+
+.button:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.button-primary {
+  background: linear-gradient(135deg, var(--blood-bright), var(--blood-dark));
+  box-shadow: 0 12px 34px rgba(159, 23, 36, 0.24);
+}
+
+.button-secondary {
+  border-color: #484848;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.blood-drop {
+  position: fixed;
+  width: 10px;
+  height: 10px;
+  border-radius: 50% 50% 50% 0;
+  background: var(--blood);
+  filter: blur(0.2px);
+  transform: rotate(-45deg);
+  opacity: 0.5;
+}
+
+.blood-drop-one {
+  top: 18%;
+  right: 12%;
+}
+
+.blood-drop-two {
+  bottom: 13%;
+  left: 8%;
+  width: 6px;
+  height: 6px;
+}
+
+.play-page {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.play-shell {
+  width: min(100%, 880px);
+}
+
+.brand-link {
+  display: inline-block;
+  margin-bottom: 24px;
+  color: var(--text);
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.panel {
+  border: 1px solid var(--panel-border);
+  border-radius: 24px;
+  padding: clamp(28px, 5vw, 56px);
+  background: var(--panel);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(18px);
+}
+
+.setup-panel {
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.setup-heading h1,
+.game-panel h1 {
+  margin-bottom: 12px;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(2.8rem, 8vw, 4.6rem);
+  line-height: 1;
+}
+
+.setup-heading p:not(.eyebrow),
+.muted-text,
+.start-message {
+  color: var(--muted);
+}
+
+.setup-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.setup-form label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.setup-form input {
+  width: 100%;
+  border: 1px solid #3a3a3a;
+  border-radius: 12px;
+  padding: 15px 16px;
+  color: var(--text);
+  background: #0d0d0d;
+  font: inherit;
+  outline: none;
+}
+
+.setup-form input:focus {
+  border-color: var(--blood-bright);
+  box-shadow: 0 0 0 3px rgba(211, 41, 56, 0.12);
+}
+
+.form-field {
+  display: grid;
+  gap: 12px;
+}
+
+.form-error {
+  min-height: 20px;
+  margin: 0;
+  color: #ff6673;
+  font-size: 0.9rem;
+}
+
+.setup-form .button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.lobby-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid var(--panel-border);
+  padding-bottom: 28px;
+}
+
+.lobby-header h1 {
+  margin: 0;
+  color: var(--blood-bright);
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(3.5rem, 10vw, 6rem);
+  line-height: 0.8;
+  letter-spacing: 0.18em;
+}
+
+.status-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #383838;
+  border-radius: 999px;
+  padding: 9px 13px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #51c878;
+  box-shadow: 0 0 10px rgba(81, 200, 120, 0.7);
+}
+
+.lobby-content {
+  padding: 36px 0;
+}
+
+.lobby-content h2 {
+  margin-bottom: 5px;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 2rem;
+}
+
+.player-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.player-card {
+  display: flex;
+  min-height: 68px;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #383838;
+  border-radius: 14px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.player-avatar {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #f7d9dc;
+  background: linear-gradient(135deg, #83202a, #3d0910);
+  font-weight: 700;
+}
+
+.player-name {
+  overflow: hidden;
+  flex: 1;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-badge {
+  border: 1px solid rgba(211, 41, 56, 0.55);
+  border-radius: 999px;
+  padding: 4px 7px;
+  color: #ff7783;
+  background: rgba(211, 41, 56, 0.12);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.lobby-panel > .button {
+  width: 100%;
+}
+
+.start-message {
+  margin: 16px 0 0;
+  text-align: center;
+}
+
+.game-panel {
+  text-align: center;
+}
+
+.game-panel h1 {
+  margin: 30px 0;
+  color: var(--blood-bright);
+  text-shadow: 0 0 28px rgba(211, 41, 56, 0.38);
+}
+
+.pulse-ring {
+  width: 72px;
+  height: 72px;
+  margin: 48px auto 0;
+  border: 2px solid var(--blood-bright);
+  border-radius: 50%;
+  animation: pulse 1.8s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+.hidden {
+  display: none !important;
+}
+
+@media (max-width: 650px) {
+  .landing-page,
+  .play-page {
+    padding: 20px;
+  }
+
+  .title-lockup {
+    align-items: end;
+    gap: 0;
+  }
+
+  .floating-knife {
+    width: 130px;
+    margin-left: -40px;
+  }
+
+  .landing-actions {
+    flex-direction: column;
+  }
+
+  .landing-actions .button {
+    width: 100%;
+  }
+
+  .lobby-header {
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .panel {
+    border-radius: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

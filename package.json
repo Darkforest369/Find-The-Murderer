@@ -1,0 +1,14 @@
+{
+  "name": "find-the-murderer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A multiplayer social deduction game built with Express and Socket.IO",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1"
+  }
+}

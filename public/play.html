@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Join the Find the Murderer lobby." />
+    <title>Play — Find the Murderer</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="play-page">
+    <main class="play-shell">
+      <a class="brand-link" href="/">Find the Murderer</a>
+
+      <section id="setup-screen" class="panel setup-panel">
+        <div class="setup-heading">
+          <p class="eyebrow">Enter the mystery</p>
+          <h1 id="setup-title">Host a Game</h1>
+          <p id="setup-description">
+            Create a room and invite your suspects.
+          </p>
+        </div>
+
+        <form id="setup-form" class="setup-form">
+          <label for="player-name">Your name</label>
+          <input
+            id="player-name"
+            name="name"
+            type="text"
+            maxlength="24"
+            autocomplete="nickname"
+            placeholder="Enter your name"
+            required
+          />
+
+          <div id="room-code-field" class="form-field hidden">
+            <label for="room-code">4-letter room code</label>
+            <input
+              id="room-code"
+              name="code"
+              type="text"
+              maxlength="4"
+              autocomplete="off"
+              autocapitalize="characters"
+              placeholder="ABCD"
+            />
+          </div>
+
+          <p id="form-error" class="form-error" role="alert"></p>
+          <button id="submit-button" class="button button-primary" type="submit">
+            Create Room
+          </button>
+        </form>
+      </section>
+
+      <section id="lobby-screen" class="panel lobby-panel hidden">
+        <div class="lobby-header">
+          <div>
+            <p class="eyebrow">Room code</p>
+            <h1 id="room-code-display">----</h1>
+          </div>
+          <div class="status-pill">
+            <span class="status-dot"></span>
+            Waiting for players
+          </div>
+        </div>
+
+        <div class="lobby-content">
+          <div>
+            <h2>Suspects</h2>
+            <p id="player-count" class="muted-text">0 players joined</p>
+          </div>
+          <div id="player-list" class="player-grid"></div>
+        </div>
+
+        <button id="start-game-button" class="button button-primary hidden">
+          Start Game
+        </button>
+        <p id="start-message" class="start-message">
+          Waiting for the host to start the game…
+        </p>
+      </section>
+
+      <section id="game-screen" class="panel game-panel hidden">
+        <p class="eyebrow">The mystery begins</p>
+        <h1>Game Starting...</h1>
+        <div class="pulse-ring" aria-hidden="true"></div>
+      </section>
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
