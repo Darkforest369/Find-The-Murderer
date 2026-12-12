@@ -44,18 +44,19 @@ body::before {
 .landing-page {
   display: grid;
   place-items: center;
-  overflow: hidden;
+  overflow-x: hidden;
   padding: 32px;
 }
 
 .landing-content {
-  width: min(100%, 980px);
+  width: min(100%, 800px);
+  margin: 0 auto;
 }
 
 .title-lockup {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 300px);
   align-items: center;
-  justify-content: space-between;
   gap: 48px;
 }
 
@@ -77,7 +78,7 @@ p {
 .title-lockup h1 {
   margin: 0;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: clamp(4.8rem, 12vw, 8.8rem);
+  font-size: clamp(4.2rem, 10vw, 6.8rem);
   font-weight: 700;
   line-height: 0.72;
   letter-spacing: -0.055em;
@@ -92,8 +93,11 @@ p {
 }
 
 .floating-knife {
-  width: clamp(160px, 25vw, 290px);
-  filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.8));
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  justify-self: end;
+  filter: drop-shadow(0px 10px 15px rgba(255, 0, 0, 0.3));
   animation: knife-float 3.6s ease-in-out infinite;
   will-change: transform;
 }
@@ -114,6 +118,15 @@ p {
   color: var(--muted);
   font-size: clamp(1rem, 2vw, 1.18rem);
   line-height: 1.7;
+}
+
+.home-message {
+  margin: 24px 0 0;
+  border: 1px solid rgba(211, 41, 56, 0.45);
+  border-radius: 10px;
+  padding: 12px 16px;
+  color: #ff9aa3;
+  background: rgba(211, 41, 56, 0.1);
 }
 
 .landing-actions {
@@ -189,7 +202,8 @@ p {
 }
 
 .play-shell {
-  width: min(100%, 880px);
+  width: min(100%, 800px);
+  margin: 0 auto;
 }
 
 .brand-link {
@@ -212,8 +226,8 @@ p {
 }
 
 .setup-panel {
-  max-width: 600px;
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
 }
 
 .setup-heading h1,
@@ -274,6 +288,16 @@ p {
 .setup-form .button {
   width: 100%;
   margin-top: 8px;
+}
+
+.text-link {
+  display: block;
+  margin-top: 20px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .lobby-header {
@@ -376,6 +400,11 @@ p {
   width: 100%;
 }
 
+#leave-room-button {
+  width: 100%;
+  margin-top: 12px;
+}
+
 .start-message {
   margin: 16px 0 0;
   text-align: center;
@@ -422,13 +451,18 @@ p {
   }
 
   .title-lockup {
-    align-items: end;
-    gap: 0;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .title-lockup h1 {
+    font-size: clamp(4.2rem, 20vw, 6.2rem);
   }
 
   .floating-knife {
-    width: 130px;
-    margin-left: -40px;
+    width: min(75%, 220px);
+    max-width: 220px;
+    justify-self: center;
   }
 
   .landing-actions {

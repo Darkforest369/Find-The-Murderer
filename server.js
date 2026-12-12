@@ -69,6 +69,22 @@ function leaveCurrentRoom(socket) {
     return;
   }
 
+  const isHostLeaving = room.players.some(
+    (player) => player.id === socket.id && player.isHost,
+  );
+
+  if (isHostLeaving) {
+    room.players.forEach((player) => socketRooms.delete(player.id));
+    rooms.delete(roomCode);
+    io.to(roomCode).emit("room_update", {
+      code: roomCode,
+      state: "ROOM_ENDED",
+      players: [],
+    });
+    io.in(roomCode).socketsLeave(roomCode);
+    return;
+  }
+
   room.players = room.players.filter((player) => player.id !== socket.id);
 
   if (room.players.length === 0) {

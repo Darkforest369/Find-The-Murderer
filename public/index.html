@@ -20,9 +20,11 @@
         <img
           class="floating-knife"
           src="/knife.png"
-          viewBox="0 0 180 180"
+          alt="Bloody Knife"
         />
+      </div>
 
+      <p id="home-message" class="home-message hidden" role="alert"></p>
       <p class="landing-copy">
         Gather your suspects. Trust no one. Every phone becomes part of the
         investigation.
@@ -40,5 +42,14 @@
 
     <div class="blood-drop blood-drop-one" aria-hidden="true"></div>
     <div class="blood-drop blood-drop-two" aria-hidden="true"></div>
+
+    <script>
+      const message = new URLSearchParams(window.location.search).get("message");
+      if (message === "host-ended") {
+        const homeMessage = document.querySelector("#home-message");
+        homeMessage.textContent = "The host ended the room.";
+        homeMessage.classList.remove("hidden");
+      }
+    </script>
   </body>
 </html>

@@ -16,11 +16,14 @@ const playerList = document.querySelector("#player-list");
 const playerCount = document.querySelector("#player-count");
 const startGameButton = document.querySelector("#start-game-button");
 const startMessage = document.querySelector("#start-message");
+const leaveRoomButton = document.querySelector("#leave-room-button");
+const backHomeLink = document.querySelector("#back-home-link");
 
 const params = new URLSearchParams(window.location.search);
 const setupMode = params.get("mode") === "join" ? "join" : "host";
 let currentRoomCode = "";
 let currentPlayerId = "";
+let currentIsHost = false;
 
 function configureSetup() {
   if (setupMode === "join") {
@@ -41,6 +44,20 @@ function showScreen(screen) {
 function setFormError(message) {
   formError.textContent = message;
   submitButton.disabled = false;
+}
+
+function clearLocalState() {
+  localStorage.clear();
+  sessionStorage.clear();
+  currentRoomCode = "";
+  currentPlayerId = "";
+  currentIsHost = false;
+}
+
+function goHome(message = "") {
+  clearLocalState();
+  socket.disconnect();
+  window.location.assign(message ? `/?message=${message}` : "/");
 }
 
 function renderLobby(room) {
@@ -76,11 +93,11 @@ function renderLobby(room) {
   });
 
   const me = room.players.find((player) => player.id === currentPlayerId);
-  const amHost = Boolean(me?.isHost);
-  startGameButton.classList.toggle("hidden", !amHost);
-  startMessage.classList.toggle("hidden", amHost);
+  currentIsHost = Boolean(me?.isHost);
+  startGameButton.classList.toggle("hidden", !currentIsHost);
+  startMessage.classList.toggle("hidden", currentIsHost);
 
-  if (amHost) {
+  if (currentIsHost) {
     const needsPlayers = room.players.length < 5;
     startGameButton.disabled = needsPlayers;
     startGameButton.textContent = needsPlayers
@@ -120,6 +137,16 @@ setupForm.addEventListener("submit", (event) => {
 
     currentRoomCode = result.code;
   });
+
+});
+
+backHomeLink.addEventListener("click", (event) => {
+  event.preventDefault();
+  goHome();
+});
+
+leaveRoomButton.addEventListener("click", () => {
+  goHome();
 });
 
 startGameButton.addEventListener("click", () => {
@@ -143,6 +170,12 @@ socket.on("connect", () => {
 
 socket.on("room_update", (room) => {
   currentPlayerId = socket.id;
+
+  if (room.state === "ROOM_ENDED") {
+    goHome("host-ended");
+    return;
+  }
+
   renderLobby(room);
 
   if (room.state === "IN_GAME") {
