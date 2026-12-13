@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Join the Find the Murderer lobby." />
     <title>Play — Find the Murderer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body class="play-page">
@@ -86,10 +92,30 @@
         </button>
       </section>
 
-      <section id="game-screen" class="panel game-panel hidden">
-        <p class="eyebrow">The mystery begins</p>
-        <h1>Game Starting...</h1>
-        <div class="pulse-ring" aria-hidden="true"></div>
+      <section id="game-screen" class="game-panel hidden">
+        <div id="role-reveal-screen" class="cinematic-screen hidden">
+          <p id="role-reveal-text" class="cinematic-line">
+            <span id="role-reveal-prefix" class="cinematic-text"></span>
+            <span id="role-wheel" class="role-text"></span>
+          </p>
+        </div>
+
+        <div id="night-screen" class="cinematic-screen hidden">
+          <div id="night-lines" class="night-lines" aria-live="polite"></div>
+          <aside id="action-panel" class="action-panel hidden">
+            <p id="action-title" class="action-title"></p>
+            <p id="action-warning" class="action-warning hidden"></p>
+            <div id="action-options" class="action-options"></div>
+            <p id="action-result" class="action-result"></p>
+          </aside>
+        </div>
+
+        <div id="private-chat-screen" class="cinematic-screen hidden">
+          <p class="cinematic-text sunrise-text">The sun rises...</p>
+          <p class="cinematic-text private-chat-text">
+            Private Chat Starting...
+          </p>
+        </div>
       </section>
     </main>
 

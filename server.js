@@ -10,6 +10,17 @@ const io = new Server(server);
 const PORT = process.env.PORT || 3000;
 const rooms = new Map();
 const socketRooms = new Map();
+const ROLE_NAMES = [
+  "Murderer",
+  "Poisoner",
+  "Doctor",
+  "Guardian",
+  "Neighbour",
+  "Undertaker",
+  "Nurse",
+  "Villager",
+];
+const EVIL_ROLES = new Set(["Murderer", "Poisoner"]);
 
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -39,10 +50,48 @@ function cleanName(name) {
   return typeof name === "string" ? name.trim().slice(0, 24) : "";
 }
 
+function shuffle(items) {
+  const shuffled = [...items];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const otherIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[otherIndex]] = [
+      shuffled[otherIndex],
+      shuffled[index],
+    ];
+  }
+  return shuffled;
+}
+
+function assignRoles(players) {
+  const roles = shuffle(ROLE_NAMES);
+  const assigned = players.map((_player, index) => {
+    if (index < roles.length) {
+      return roles[index];
+    }
+    return ROLE_NAMES[Math.floor(Math.random() * ROLE_NAMES.length)];
+  });
+
+  if (!assigned.includes("Murderer")) {
+    assigned[assigned.length - 1] = "Murderer";
+  }
+
+  return shuffle(assigned);
+}
+
+function clearRoomTimers(room) {
+  if (room?.roleRevealTimer) {
+    clearTimeout(room.roleRevealTimer);
+  }
+  if (room?.nightEndTimer) {
+    clearTimeout(room.nightEndTimer);
+  }
+}
+
 function roomSnapshot(room) {
   return {
     code: room.code,
     state: room.state,
+    round: room.round,
     players: room.players.map(({ id, name, isHost }) => ({
       id,
       name,
@@ -53,6 +102,180 @@ function roomSnapshot(room) {
 
 function emitRoomUpdate(room) {
   io.to(room.code).emit("room_update", roomSnapshot(room));
+}
+
+function activeRoles(room) {
+  return new Set(room.players.map((player) => player.role));
+}
+
+function buildNightLines(room) {
+  const roles = activeRoles(room);
+  const lines = [
+    { prefix: "Night begins...", role: null, suffix: "" },
+    { prefix: "Everyone falls asleep...", role: null, suffix: "" },
+  ];
+
+  if (roles.has("Poisoner")) {
+    lines.push({
+      prefix: "",
+      role: "Poisoner",
+      suffix: " picks a player's info to be wrong...",
+    });
+  }
+  if (roles.has("Murderer")) {
+    lines.push({
+      prefix: "",
+      role: "Murderer",
+      suffix: " kills a player...",
+    });
+  }
+  if (roles.has("Doctor")) {
+    lines.push({
+      prefix: "",
+      role: "Doctor",
+      suffix: " learns who is poisoned...",
+    });
+  }
+  if (roles.has("Guardian")) {
+    lines.push({
+      prefix: "",
+      role: "Guardian",
+      suffix: " protects a player...",
+    });
+  }
+  if (roles.has("Neighbour")) {
+    lines.push({
+      prefix: "",
+      role: "Neighbour",
+      suffix: " learns the info...",
+    });
+  }
+  if (room.round >= 2 && roles.has("Undertaker")) {
+    lines.push({
+      prefix: "",
+      role: "Undertaker",
+      suffix: " learns the info...",
+    });
+  }
+  if (room.round === 1 && roles.has("Nurse")) {
+    lines.push({
+      prefix: "",
+      role: "Nurse",
+      suffix: " learns the info...",
+    });
+  }
+
+  return lines;
+}
+
+function alivePlayers(room) {
+  return room.players
+    .filter((player) => player.alive)
+    .map(({ id, name, role }) => ({ id, name, role }));
+}
+
+function getPlayer(room, playerId) {
+  return room.players.find((player) => player.id === playerId);
+}
+
+function emitNightPhase(room) {
+  const lines = buildNightLines(room);
+  const players = alivePlayers(room);
+
+  room.players.forEach((player) => {
+    io.to(player.id).emit("night_phase", {
+      round: room.round,
+      role: player.role,
+      poisoned: player.poisoned,
+      lines,
+      alivePlayers: players,
+    });
+  });
+}
+
+function startNight(room) {
+  if (!rooms.has(room.code) || room.state !== "ROLE_REVEAL") {
+    return;
+  }
+
+  room.state = "NIGHT_PHASE";
+  room.round += 1;
+  room.nightActions = {
+    poisonTargetId: null,
+    murderTargetId: null,
+    guardianTargetId: null,
+    doctorTargetId: null,
+  };
+  room.roleRevealTimer = null;
+
+  emitRoomUpdate(room);
+  emitNightPhase(room);
+
+  room.nightEndTimer = setTimeout(() => endNight(room), 60_000);
+}
+
+function endNight(room) {
+  if (!rooms.has(room.code) || room.state !== "NIGHT_PHASE") {
+    return;
+  }
+
+  const murderer = room.players.find(
+    (player) => player.role === "Murderer" && player.alive,
+  );
+  const guardian = room.players.find(
+    (player) => player.role === "Guardian" && player.alive,
+  );
+  const murderTarget = getPlayer(room, room.nightActions.murderTargetId);
+  let killedPlayer = null;
+
+  if (
+    murderer &&
+    !murderer.poisoned &&
+    murderTarget &&
+    murderTarget.alive &&
+    murderTarget.id !== murderer.id
+  ) {
+    const wasProtected =
+      guardian &&
+      !guardian.poisoned &&
+      room.nightActions.guardianTargetId === murderTarget.id;
+
+    if (!wasProtected) {
+      murderTarget.alive = false;
+      killedPlayer = { id: murderTarget.id, name: murderTarget.name };
+    }
+  }
+
+  room.state = "PRIVATE_CHAT_STARTING";
+  room.nightEndTimer = null;
+  emitRoomUpdate(room);
+  io.to(room.code).emit("night_end", {
+    state: room.state,
+    killedPlayer,
+  });
+}
+
+function startRoleReveal(room) {
+  const roles = assignRoles(room.players);
+  room.players.forEach((player, index) => {
+    player.role = roles[index];
+    player.alive = true;
+    player.poisoned = false;
+  });
+
+  room.state = "ROLE_REVEAL";
+  room.round = 0;
+  room.nightActions = null;
+  emitRoomUpdate(room);
+
+  room.players.forEach((player) => {
+    io.to(player.id).emit("role_reveal", {
+      role: player.role,
+      revealDurationMs: 8_500,
+    });
+  });
+
+  room.roleRevealTimer = setTimeout(() => startNight(room), 8_500);
 }
 
 function leaveCurrentRoom(socket) {
@@ -74,11 +297,13 @@ function leaveCurrentRoom(socket) {
   );
 
   if (isHostLeaving) {
+    clearRoomTimers(room);
     room.players.forEach((player) => socketRooms.delete(player.id));
     rooms.delete(roomCode);
     io.to(roomCode).emit("room_update", {
       code: roomCode,
       state: "ROOM_ENDED",
+      round: room.round,
       players: [],
     });
     io.in(roomCode).socketsLeave(roomCode);
@@ -88,6 +313,7 @@ function leaveCurrentRoom(socket) {
   room.players = room.players.filter((player) => player.id !== socket.id);
 
   if (room.players.length === 0) {
+    clearRoomTimers(room);
     rooms.delete(roomCode);
     return;
   }
@@ -97,6 +323,53 @@ function leaveCurrentRoom(socket) {
   }
 
   emitRoomUpdate(room);
+}
+
+function getNightActionRoom(socket, code) {
+  const room = rooms.get(code);
+  if (
+    !room ||
+    room.state !== "NIGHT_PHASE" ||
+    socketRooms.get(socket.id) !== code
+  ) {
+    return null;
+  }
+  return room;
+}
+
+function getNightPlayer(room, socket) {
+  return room.players.find(
+    (player) => player.id === socket.id && player.alive,
+  );
+}
+
+function isValidTarget(room, targetId, playerId, excludeSelf) {
+  const target = getPlayer(room, targetId);
+  return Boolean(
+    target &&
+      target.alive &&
+      (!excludeSelf || target.id !== playerId),
+  );
+}
+
+function wrongNeighbourCount(room, player) {
+  const realCount = room.players.filter(
+    (other) =>
+      other.alive &&
+      other.id !== player.id &&
+      EVIL_ROLES.has(other.role),
+  ).length;
+
+  if (!player.poisoned) {
+    return realCount;
+  }
+
+  return realCount === 0 ? 1 : realCount - 1;
+}
+
+function wrongRole(targetRole) {
+  const alternatives = ROLE_NAMES.filter((role) => role !== targetRole);
+  return alternatives[0];
 }
 
 io.on("connection", (socket) => {
@@ -113,6 +386,7 @@ io.on("connection", (socket) => {
     const room = {
       code,
       state: "LOBBY",
+      round: 0,
       players: [{ id: socket.id, name, isHost: true }],
     };
 
@@ -180,9 +454,141 @@ io.on("connection", (socket) => {
       return;
     }
 
-    room.state = "IN_GAME";
     acknowledge({ ok: true });
-    emitRoomUpdate(room);
+    startRoleReveal(room);
+  });
+
+  socket.on("night_action", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = getNightActionRoom(socket, code);
+    const player = room ? getNightPlayer(room, socket) : null;
+
+    if (!room || !player) {
+      acknowledge({ ok: false, error: "Night actions are unavailable." });
+      return;
+    }
+
+    const action = payload.action;
+    const target = getPlayer(room, payload.targetId);
+
+    if (action === "poison" && player.role === "Poisoner") {
+      if (
+        room.nightActions.poisonTargetId ||
+        !isValidTarget(room, payload.targetId, player.id, true)
+      ) {
+        acknowledge({
+          ok: false,
+          error: "Select a valid player to poison.",
+        });
+        return;
+      }
+
+      room.nightActions.poisonTargetId = target.id;
+      target.poisoned = true;
+      acknowledge({ ok: true, result: "Poison selected." });
+
+      if (target.role === "Murderer") {
+        io.to(target.id).emit("night_status", { poisoned: true });
+      }
+      return;
+    }
+
+    if (action === "kill" && player.role === "Murderer") {
+      if (player.poisoned) {
+        acknowledge({
+          ok: false,
+          error: "You have been poisoned. You cannot kill tonight.",
+        });
+        return;
+      }
+      if (
+        room.nightActions.murderTargetId ||
+        !isValidTarget(room, payload.targetId, player.id, true)
+      ) {
+        acknowledge({
+          ok: false,
+          error: "Select a valid player to kill.",
+        });
+        return;
+      }
+
+      room.nightActions.murderTargetId = target.id;
+      acknowledge({ ok: true, result: "Kill selected." });
+      return;
+    }
+
+    if (action === "protect" && player.role === "Guardian") {
+      if (
+        room.nightActions.guardianTargetId ||
+        !isValidTarget(room, payload.targetId, player.id, false)
+      ) {
+        acknowledge({
+          ok: false,
+          error: "Select a valid player to protect.",
+        });
+        return;
+      }
+
+      room.nightActions.guardianTargetId = target.id;
+      acknowledge({ ok: true, result: "Protection selected." });
+      return;
+    }
+
+    if (action === "check" && player.role === "Doctor") {
+      if (
+        room.nightActions.doctorTargetId ||
+        !isValidTarget(room, payload.targetId, player.id, false)
+      ) {
+        acknowledge({
+          ok: false,
+          error: "Select a valid player to check.",
+        });
+        return;
+      }
+
+      room.nightActions.doctorTargetId = target.id;
+      let result = target.poisoned ? "POSITIVE" : "NEGATIVE";
+
+      if (player.poisoned) {
+        if (target.role === "Poisoner" || target.poisoned) {
+          result = "NEGATIVE";
+        } else {
+          result = "POSITIVE";
+        }
+      }
+
+      acknowledge({ ok: true, result });
+      return;
+    }
+
+    if (action === "neighbour" && player.role === "Neighbour") {
+      acknowledge({
+        ok: true,
+        result: wrongNeighbourCount(room, player),
+      });
+      return;
+    }
+
+    if (action === "inspect_body" && player.role === "Undertaker") {
+      if (!target || target.alive) {
+        acknowledge({
+          ok: false,
+          error: "Select a dead player's body.",
+        });
+        return;
+      }
+
+      acknowledge({
+        ok: true,
+        result: player.poisoned ? wrongRole(target.role) : target.role,
+      });
+      return;
+    }
+
+    acknowledge({ ok: false, error: "That night action is unavailable." });
   });
 
   socket.on("disconnect", () => {

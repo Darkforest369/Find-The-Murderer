@@ -18,12 +18,38 @@ const startGameButton = document.querySelector("#start-game-button");
 const startMessage = document.querySelector("#start-message");
 const leaveRoomButton = document.querySelector("#leave-room-button");
 const backHomeLink = document.querySelector("#back-home-link");
+const roleRevealScreen = document.querySelector("#role-reveal-screen");
+const roleRevealPrefix = document.querySelector("#role-reveal-prefix");
+const roleWheel = document.querySelector("#role-wheel");
+const nightScreen = document.querySelector("#night-screen");
+const nightLines = document.querySelector("#night-lines");
+const actionPanel = document.querySelector("#action-panel");
+const actionTitle = document.querySelector("#action-title");
+const actionWarning = document.querySelector("#action-warning");
+const actionOptions = document.querySelector("#action-options");
+const actionResult = document.querySelector("#action-result");
+const privateChatScreen = document.querySelector("#private-chat-screen");
 
 const params = new URLSearchParams(window.location.search);
 const setupMode = params.get("mode") === "join" ? "join" : "host";
+const roleNames = [
+  "Murderer",
+  "Poisoner",
+  "Doctor",
+  "Guardian",
+  "Neighbour",
+  "Undertaker",
+  "Nurse",
+  "Villager",
+];
 let currentRoomCode = "";
 let currentPlayerId = "";
 let currentIsHost = false;
+let currentRole = "";
+let currentPoisoned = false;
+let currentNightPlayers = [];
+let revealRunId = 0;
+let nightRunId = 0;
 
 function configureSetup() {
   if (setupMode === "join") {
@@ -39,6 +65,14 @@ function showScreen(screen) {
   [setupScreen, lobbyScreen, gameScreen].forEach((element) => {
     element.classList.toggle("hidden", element !== screen);
   });
+}
+
+function showCinematicScreen(screen) {
+  [roleRevealScreen, nightScreen, privateChatScreen].forEach((element) => {
+    element.classList.toggle("hidden", element !== screen);
+  });
+  roleRevealScreen.classList.remove("fade-out");
+  showScreen(gameScreen);
 }
 
 function setFormError(message) {
@@ -119,6 +153,258 @@ function handleAcknowledgement(result, fallbackError) {
   return true;
 }
 
+function wait(milliseconds) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+}
+
+function setRoleText(element, role) {
+  element.dataset.role = role;
+  element.className = `role-text role-${role.toLowerCase()}`;
+}
+
+async function typeText(element, text, delayMs, runId, runType) {
+  element.textContent = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const isCancelled =
+      runType === "reveal"
+        ? runId !== revealRunId
+        : runType === "night" && runId !== nightRunId;
+    if (isCancelled) {
+      return;
+    }
+    element.textContent += text[index];
+    await wait(delayMs);
+  }
+}
+
+function startRoleWheel(finalRole, runId) {
+  let roleIndex = 0;
+  let intervalId;
+  let stageIndex = 0;
+  const stages = [
+    { intervalMs: 55, durationMs: 750 },
+    { intervalMs: 120, durationMs: 750 },
+    { intervalMs: 230, durationMs: 750 },
+    { intervalMs: 390, durationMs: 750 },
+  ];
+
+  const cycleRole = () => {
+    const role = roleNames[roleIndex % roleNames.length];
+    roleIndex += 1;
+    roleWheel.textContent = `[${role}]`;
+    setRoleText(roleWheel, role);
+  };
+
+  const scheduleStage = () => {
+    clearInterval(intervalId);
+    if (runId !== revealRunId) {
+      return;
+    }
+    const stage = stages[stageIndex];
+    intervalId = setInterval(cycleRole, stage.intervalMs);
+
+    setTimeout(() => {
+      stageIndex += 1;
+      if (stageIndex < stages.length) {
+        scheduleStage();
+      } else {
+        clearInterval(intervalId);
+        roleWheel.textContent = `[${finalRole}]`;
+        setRoleText(roleWheel, finalRole);
+      }
+    }, stage.durationMs);
+  };
+
+  scheduleStage();
+}
+
+function startRoleReveal(role, durationMs = 8_500) {
+  revealRunId += 1;
+  const runId = revealRunId;
+  currentRole = role;
+  showCinematicScreen(roleRevealScreen);
+  roleRevealPrefix.textContent = "";
+  roleWheel.textContent = "";
+  typeText(roleRevealPrefix, "You are the ", 85, runId, "reveal");
+  startRoleWheel(role, runId);
+
+  setTimeout(() => {
+    if (runId === revealRunId) {
+      roleRevealScreen.classList.add("fade-out");
+    }
+  }, durationMs - 500);
+}
+
+function createNightLine(line) {
+  const paragraph = document.createElement("p");
+  paragraph.className = "night-line";
+
+  const prefix = document.createElement("span");
+  prefix.className = "cinematic-text";
+  paragraph.append(prefix);
+
+  if (line.role) {
+    const role = document.createElement("span");
+    role.className = "role-text";
+    setRoleText(role, line.role);
+    paragraph.append(role);
+
+    const suffix = document.createElement("span");
+    suffix.className = "cinematic-text";
+    paragraph.append(suffix);
+    return { paragraph, prefix, role, suffix };
+  }
+
+  return { paragraph, prefix };
+}
+
+async function typeNightLine(line, runId) {
+  const elements = createNightLine(line);
+  nightLines.append(elements.paragraph);
+
+  await typeText(elements.prefix, line.prefix, 95, runId, "night");
+  if (line.role) {
+    await typeText(elements.role, `[${line.role}]`, 95, runId, "night");
+    await typeText(elements.suffix, line.suffix, 95, runId, "night");
+  }
+
+  elements.paragraph.classList.add("line-complete");
+  return elements;
+}
+
+function createActionButton(player, onSelect) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "action-option";
+  button.textContent = player.name;
+  button.addEventListener("click", () => onSelect(player));
+  return button;
+}
+
+function disableActionOptions() {
+  actionOptions.querySelectorAll("button").forEach((button) => {
+    button.disabled = true;
+  });
+}
+
+function emitNightAction(action, targetId, callback) {
+  socket.emit(
+    "night_action",
+    { code: currentRoomCode, action, targetId },
+    (result) => {
+      if (!result?.ok) {
+        actionResult.textContent = result?.error || "Action unavailable.";
+        actionResult.classList.add("action-error");
+        return;
+      }
+
+      actionResult.classList.remove("action-error");
+      if (action === "check") {
+        actionResult.textContent = `Result: ${result.result}`;
+      } else if (action === "neighbour") {
+        actionTitle.textContent = `Evil neighbours detected: ${result.result}`;
+      } else {
+        actionResult.textContent = result.result;
+      }
+      disableActionOptions();
+      callback?.(result);
+    },
+  );
+}
+
+function renderPlayerActions(role, action, excludeSelf) {
+  actionOptions.replaceChildren();
+  const options = currentNightPlayers.filter(
+    (player) => !excludeSelf || player.id !== currentPlayerId,
+  );
+
+  options.forEach((player) => {
+    const button = createActionButton(player, () => {
+      emitNightAction(action, player.id);
+    });
+    actionOptions.append(button);
+  });
+}
+
+function showMurdererAction() {
+  actionTitle.textContent = "Select a player to kill.";
+  actionWarning.classList.toggle("hidden", !currentPoisoned);
+  actionWarning.textContent = currentPoisoned
+    ? "You have been poisoned. You cannot kill tonight."
+    : "";
+  actionOptions.replaceChildren();
+
+  currentNightPlayers
+    .filter((player) => player.id !== currentPlayerId)
+    .forEach((player) => {
+      const button = createActionButton(player, () => {
+        emitNightAction("kill", player.id);
+      });
+      button.disabled = currentPoisoned;
+      actionOptions.append(button);
+    });
+}
+
+function showActionPanel(role) {
+  actionPanel.classList.remove("hidden");
+  actionPanel.classList.remove("slide-up");
+  void actionPanel.offsetWidth;
+  actionPanel.classList.add("slide-up");
+  actionWarning.classList.add("hidden");
+  actionWarning.textContent = "";
+  actionResult.textContent = "";
+  actionResult.classList.remove("action-error");
+
+  if (role === "Poisoner") {
+    actionTitle.textContent = "Select a player to poison.";
+    renderPlayerActions(role, "poison", true);
+  } else if (role === "Murderer") {
+    showMurdererAction();
+  } else if (role === "Guardian") {
+    actionTitle.textContent = "Select a player to protect.";
+    renderPlayerActions(role, "protect", false);
+  } else if (role === "Doctor") {
+    actionTitle.textContent = "Select a player to check.";
+    renderPlayerActions(role, "check", false);
+  } else if (role === "Neighbour") {
+    actionTitle.textContent = "Evil neighbours detected...";
+    actionOptions.replaceChildren();
+    emitNightAction("neighbour");
+  }
+}
+
+async function runNightSequence(lines, runId) {
+  for (const line of lines) {
+    if (runId !== nightRunId) {
+      return;
+    }
+    await typeNightLine(line, runId);
+    if (line.role && line.role === currentRole) {
+      showActionPanel(line.role);
+    }
+    await wait(850);
+  }
+}
+
+function startNightSequence(payload) {
+  nightRunId += 1;
+  const runId = nightRunId;
+  currentRole = payload.role;
+  currentPoisoned = payload.poisoned;
+  currentNightPlayers = payload.alivePlayers;
+  showCinematicScreen(nightScreen);
+  nightLines.replaceChildren();
+  actionPanel.classList.add("hidden");
+  runNightSequence(payload.lines, runId);
+}
+
+function showPrivateChatStarting() {
+  nightRunId += 1;
+  showCinematicScreen(privateChatScreen);
+}
+
 setupForm.addEventListener("submit", (event) => {
   event.preventDefault();
   formError.textContent = "";
@@ -137,7 +423,6 @@ setupForm.addEventListener("submit", (event) => {
 
     currentRoomCode = result.code;
   });
-
 });
 
 backHomeLink.addEventListener("click", (event) => {
@@ -151,17 +436,13 @@ leaveRoomButton.addEventListener("click", () => {
 
 startGameButton.addEventListener("click", () => {
   startGameButton.disabled = true;
-  socket.emit(
-    "start_game",
-    { code: currentRoomCode },
-    (result) => {
-      if (!result?.ok) {
-        startGameButton.disabled = false;
-        startMessage.textContent = result?.error || "Unable to start the game.";
-        startMessage.classList.remove("hidden");
-      }
-    },
-  );
+  socket.emit("start_game", { code: currentRoomCode }, (result) => {
+    if (!result?.ok) {
+      startGameButton.disabled = false;
+      startMessage.textContent = result?.error || "Unable to start the game.";
+      startMessage.classList.remove("hidden");
+    }
+  });
 });
 
 socket.on("connect", () => {
@@ -176,11 +457,30 @@ socket.on("room_update", (room) => {
     return;
   }
 
-  renderLobby(room);
-
-  if (room.state === "IN_GAME") {
+  if (room.state === "LOBBY") {
+    renderLobby(room);
+  } else {
     showScreen(gameScreen);
   }
+});
+
+socket.on("role_reveal", (payload) => {
+  startRoleReveal(payload.role, payload.revealDurationMs);
+});
+
+socket.on("night_phase", (payload) => {
+  startNightSequence(payload);
+});
+
+socket.on("night_status", (payload) => {
+  currentPoisoned = payload.poisoned;
+  if (currentRole === "Murderer" && !actionPanel.classList.contains("hidden")) {
+    showMurdererAction();
+  }
+});
+
+socket.on("night_end", () => {
+  showPrivateChatStarting();
 });
 
 configureSetup();

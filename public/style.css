@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap");
-
 :root {
   color-scheme: dark;
   --bg: #090909;
@@ -10,6 +8,14 @@
   --blood: #9f1724;
   --blood-bright: #d32938;
   --blood-dark: #520914;
+  --role-murderer: #8b0000;
+  --role-poisoner: #e74c3c;
+  --role-doctor: #27ae60;
+  --role-guardian: #00bcd4;
+  --role-neighbour: #f1c40f;
+  --role-undertaker: #8e44ad;
+  --role-nurse: #e91e63;
+  --role-villager: #e0e0e0;
 }
 
 * {
@@ -411,33 +417,221 @@ p {
 }
 
 .game-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  width: 100%;
+  min-height: 100vh;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
   text-align: center;
 }
 
-.game-panel h1 {
-  margin: 30px 0;
-  color: var(--blood-bright);
-  text-shadow: 0 0 28px rgba(211, 41, 56, 0.38);
+.cinematic-screen {
+  display: grid;
+  width: 100%;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background: #000;
 }
 
-.pulse-ring {
-  width: 72px;
-  height: 72px;
-  margin: 48px auto 0;
-  border: 2px solid var(--blood-bright);
-  border-radius: 50%;
-  animation: pulse 1.8s ease-out infinite;
+.cinematic-text {
+  font-family: "Inter", system-ui, sans-serif;
+  text-shadow:
+    0 0 10px rgba(255, 255, 255, 0.5),
+    0 0 20px rgba(255, 255, 255, 0.2);
 }
 
-@keyframes pulse {
-  0% {
-    opacity: 1;
-    transform: scale(0.4);
-  }
-  100% {
+.role-text {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 700;
+}
+
+.role-murderer {
+  color: var(--role-murderer);
+  text-shadow: 0 0 10px rgba(139, 0, 0, 0.6), 0 0 20px rgba(139, 0, 0, 0.3);
+}
+
+.role-poisoner {
+  color: var(--role-poisoner);
+  text-shadow: 0 0 10px rgba(231, 76, 60, 0.6), 0 0 20px rgba(231, 76, 60, 0.3);
+}
+
+.role-doctor {
+  color: var(--role-doctor);
+  text-shadow: 0 0 10px rgba(39, 174, 96, 0.6), 0 0 20px rgba(39, 174, 96, 0.3);
+}
+
+.role-guardian {
+  color: var(--role-guardian);
+  text-shadow: 0 0 10px rgba(0, 188, 212, 0.6), 0 0 20px rgba(0, 188, 212, 0.3);
+}
+
+.role-neighbour {
+  color: var(--role-neighbour);
+  text-shadow: 0 0 10px rgba(241, 196, 15, 0.6), 0 0 20px rgba(241, 196, 15, 0.3);
+}
+
+.role-undertaker {
+  color: var(--role-undertaker);
+  text-shadow: 0 0 10px rgba(142, 68, 173, 0.6), 0 0 20px rgba(142, 68, 173, 0.3);
+}
+
+.role-nurse {
+  color: var(--role-nurse);
+  text-shadow: 0 0 10px rgba(233, 30, 99, 0.6), 0 0 20px rgba(233, 30, 99, 0.3);
+}
+
+.role-villager {
+  color: var(--role-villager);
+  text-shadow: 0 0 10px rgba(224, 224, 224, 0.6), 0 0 20px rgba(224, 224, 224, 0.3);
+}
+
+#role-reveal-text {
+  max-width: 94vw;
+  margin: 0;
+  font-size: clamp(2rem, 7vw, 4.8rem);
+  line-height: 1.2;
+}
+
+#role-reveal-prefix {
+  font-size: 0.55em;
+  vertical-align: 0.18em;
+}
+
+#role-wheel {
+  display: inline-block;
+  min-width: 7ch;
+  font-size: 1.25em;
+}
+
+.fade-out {
+  animation: cinematic-fade-out 500ms ease forwards;
+}
+
+@keyframes cinematic-fade-out {
+  to {
     opacity: 0;
-    transform: scale(1.4);
   }
+}
+
+#night-screen {
+  align-content: center;
+  grid-template-rows: 1fr auto;
+}
+
+.night-lines {
+  width: min(90vw, 920px);
+  margin: auto;
+  color: #fff;
+  font-size: clamp(1.35rem, 4vw, 2.7rem);
+  line-height: 1.45;
+}
+
+.night-line {
+  min-height: 1.45em;
+  margin: 0 0 14px;
+  opacity: 0.78;
+  transition: opacity 180ms ease;
+}
+
+.night-line.line-complete {
+  opacity: 1;
+}
+
+.night-line .role-text {
+  font-size: 1.12em;
+}
+
+.action-panel {
+  width: min(92vw, 620px);
+  margin: 20px auto 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  padding: 20px;
+  background: rgba(15, 15, 15, 0.96);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.72);
+  font-family: "Inter", system-ui, sans-serif;
+  text-shadow:
+    0 0 10px rgba(255, 255, 255, 0.5),
+    0 0 20px rgba(255, 255, 255, 0.2);
+}
+
+.action-panel.slide-up {
+  animation: action-slide-up 420ms ease-out;
+}
+
+@keyframes action-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.action-title,
+.action-warning,
+.action-result {
+  margin: 0 0 14px;
+}
+
+.action-warning {
+  color: #ff6673;
+  font-weight: 700;
+}
+
+.action-result {
+  min-height: 1.4em;
+  color: #f4eeee;
+  font-weight: 700;
+}
+
+.action-error {
+  color: #ff6673;
+}
+
+.action-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.action-option {
+  border: 1px solid #4a4a4a;
+  border-radius: 10px;
+  padding: 12px;
+  color: #fff;
+  background: #252525;
+  font: inherit;
+  cursor: pointer;
+}
+
+.action-option:hover:not(:disabled) {
+  border-color: var(--role-guardian);
+}
+
+.action-option:disabled {
+  border-color: #303030;
+  color: #777;
+  background: #181818;
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.sunrise-text,
+.private-chat-text {
+  margin: 12px 0;
+  font-size: clamp(1.5rem, 5vw, 3.2rem);
+}
+
+.private-chat-text {
+  font-size: clamp(2.2rem, 7vw, 5rem);
 }
 
 .hidden {
