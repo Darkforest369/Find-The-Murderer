@@ -433,7 +433,12 @@ function renderPlayerActions(role, action, excludeSelf) {
                 result.result,
               )
           : action === "poison"
-            ? () => showActionConfirmation(`You picked ${player.name}`)
+            ? () =>
+                showActionConfirmation(
+                  `You picked ${player.name}`,
+                  "",
+                  true,
+                )
             : undefined;
       emitNightAction(action, player.playerId, callback);
     });
@@ -454,7 +459,11 @@ function showMurdererAction(poisoned = currentPoisoned) {
     .forEach((player) => {
       const button = createActionButton(player, () => {
         emitNightAction("kill", player.playerId, () => {
-          showActionConfirmation(`You picked ${player.name}`);
+          showActionConfirmation(
+            `You picked ${player.name}`,
+            "",
+            true,
+          );
         });
       });
       button.disabled = poisoned;
@@ -508,7 +517,13 @@ function showInfoPanel(info) {
   hideActionConfirmation();
 
   actionTitle.replaceChildren();
-  if (info.role) {
+  if (info.label === "Evil neighbours detected") {
+    const count = Number(info.value.match(/\d+/)?.[0]);
+    const countElement = document.createElement("span");
+    countElement.className = `neighbour-count neighbour-count-${count}`;
+    countElement.textContent = String(count);
+    actionTitle.append("Evil neighbour detected: ", countElement);
+  } else if (info.role) {
     const prefix = info.value.slice(0, info.value.lastIndexOf(info.role));
     const role = document.createElement("span");
     role.className = `role-text role-${info.role.toLowerCase()}`;
@@ -525,10 +540,14 @@ function hideActionConfirmation() {
   actionConfirmation.replaceChildren();
 }
 
-function showActionConfirmation(text, result = "") {
+function showActionConfirmation(text, result = "", isEvil = false) {
   actionPanel.classList.add("confirmation-active");
   actionConfirmation.classList.remove("hidden");
   actionConfirmation.replaceChildren();
+  actionConfirmation.classList.toggle(
+    "confirmation-evil",
+    isEvil,
+  );
 
   if (!result) {
     actionConfirmation.textContent = text;
