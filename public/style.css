@@ -763,6 +763,12 @@ p {
   pointer-events: none;
 }
 
+.action-panel.confirmation-active .action-title,
+.action-panel.confirmation-active .action-warning,
+.action-panel.confirmation-active .action-result {
+  visibility: hidden;
+}
+
 .action-confirmation {
   position: absolute;
   inset: 0;

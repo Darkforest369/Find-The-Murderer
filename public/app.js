@@ -373,10 +373,10 @@ async function typeNightStep(step, runId) {
   const elements = createNightStep(step);
   nightStepElement.replaceChildren(elements.paragraph);
 
-  await typeText(elements.prefix, step.prefix, 95, runId, "night");
+  await typeText(elements.prefix, step.prefix, 15, runId, "night");
   if (step.role) {
-    await typeText(elements.role, step.role, 95, runId, "night");
-    await typeText(elements.suffix, step.suffix, 95, runId, "night");
+    await typeText(elements.role, step.role, 15, runId, "night");
+    await typeText(elements.suffix, step.suffix, 15, runId, "night");
   }
 
   elements.paragraph.classList.add("step-complete");
@@ -410,13 +410,7 @@ function emitNightAction(action, targetId, callback) {
       }
 
       actionResult.classList.remove("action-error");
-      if (action === "check") {
-        actionResult.textContent = `Result: ${result.result}`;
-      } else if (action === "neighbour") {
-        actionTitle.textContent = `Evil neighbours detected: ${result.result}`;
-      } else {
-        actionResult.textContent = result.result;
-      }
+      actionResult.textContent = "";
       disableActionOptions();
       callback?.(result, targetId);
     },

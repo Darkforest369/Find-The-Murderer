@@ -313,7 +313,6 @@ function advanceNightSequence(room) {
   }
 
   emitNightStep(room);
-  scheduleNightStep(room);
 }
 
 function scheduleNightStep(room) {
