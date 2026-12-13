@@ -30,7 +30,6 @@
         />
       </div>
 
-      <p id="home-message" class="home-message hidden" role="alert"></p>
       <p class="landing-copy">
         Gather your suspects. Trust no one. Every phone becomes part of the
         investigation.
@@ -48,13 +47,43 @@
 
     <div class="blood-drop blood-drop-one" aria-hidden="true"></div>
     <div class="blood-drop blood-drop-two" aria-hidden="true"></div>
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
     <script>
-      const message = new URLSearchParams(window.location.search).get("message");
-      if (message === "host-ended") {
-        const homeMessage = document.querySelector("#home-message");
-        homeMessage.textContent = "The host ended the room.";
-        homeMessage.classList.remove("hidden");
+      function showToast(message, type = "success") {
+        const container = document.querySelector("#toast-container");
+        const toast = document.createElement("div");
+        toast.className = `toast toast-${type}`;
+
+        const icon = document.createElement("span");
+        icon.className = "toast-icon";
+        icon.textContent = type === "success" ? "✓" : "✕";
+
+        const text = document.createElement("span");
+        text.className = "toast-message";
+        text.textContent = message;
+
+        toast.append(icon, text);
+
+        if (container.childElementCount >= 2) {
+          const oldest = container.firstElementChild;
+          oldest.classList.add("toast-leaving");
+          setTimeout(() => oldest.remove(), 260);
+        }
+
+        container.append(toast);
+        requestAnimationFrame(() => toast.classList.add("toast-visible"));
+        setTimeout(() => {
+          toast.classList.remove("toast-visible");
+          toast.classList.add("toast-leaving");
+          setTimeout(() => toast.remove(), 260);
+        }, 3000);
+      }
+
+      const pendingToast = sessionStorage.getItem("pendingToast");
+      if (pendingToast) {
+        showToast(pendingToast, "error");
+        sessionStorage.removeItem("pendingToast");
       }
     </script>
   </body>

@@ -477,7 +477,7 @@ p {
   gap: 12px;
   border: 1px solid #383838;
   border-radius: 14px;
-  padding: 12px;
+  padding: 12px 36px 12px 12px;
   background: rgba(255, 255, 255, 0.035);
 }
 
@@ -486,15 +486,22 @@ p {
   top: 7px;
   right: 7px;
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   border: 0;
-  border-radius: 50%;
-  color: #fff;
-  background: #d32938;
-  font-size: 0.72rem;
+  border-radius: 0;
+  color: #a0a0a0;
+  background: transparent;
+  font-size: 1.35rem;
+  line-height: 1;
   cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.kick-player-button:hover,
+.kick-player-button:focus-visible {
+  color: #ffffff;
 }
 
 .player-avatar {

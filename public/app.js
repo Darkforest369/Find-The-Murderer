@@ -140,6 +140,13 @@ function goHome(message = "") {
   window.location.assign(message ? `/?message=${message}` : "/");
 }
 
+function redirectWithPendingToast(message) {
+  clearLocalState();
+  sessionStorage.setItem("pendingToast", message);
+  socket.disconnect();
+  window.location.href = "/";
+}
+
 function renderLobby(room) {
   currentRoomCode = room.code;
   roomCodeDisplay.textContent = room.code;
@@ -544,8 +551,9 @@ socket.on("connect", () => {
       { playerId: storedPlayerId, roomCode: storedRoomCode },
       (result) => {
         if (!result?.ok) {
-          clearLocalState();
-          showToast(result?.error || "Unable to reconnect.", "error");
+          redirectWithPendingToast(
+            result?.error || "Unable to reconnect.",
+          );
         }
       },
     );
@@ -589,15 +597,11 @@ socket.on("night_end", () => {
 });
 
 socket.on("kicked", () => {
-  clearLocalState();
-  showToast("You have been kicked from the room.", "error");
-  setTimeout(() => goHome(), 3000);
+  redirectWithPendingToast("You have been kicked from the room.");
 });
 
 socket.on("roomClosed", () => {
-  clearLocalState();
-  showToast("The Host has ended the room.", "error");
-  setTimeout(() => goHome(), 3000);
+  redirectWithPendingToast("The Host has ended the room.");
 });
 
 configureSetup();
