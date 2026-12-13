@@ -464,7 +464,7 @@ p {
 
 .player-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max-content, 1fr));
   gap: 12px;
   margin-top: 20px;
 }
@@ -472,22 +472,24 @@ p {
 .player-card {
   position: relative;
   display: flex;
+  width: 100%;
   min-height: 68px;
+  min-width: max-content;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   border: 1px solid #383838;
   border-radius: 14px;
-  padding: 12px 36px 12px 12px;
+  padding: 12px;
   background: rgba(255, 255, 255, 0.035);
 }
 
 .kick-player-button {
-  position: absolute;
-  top: 7px;
-  right: 7px;
+  position: static;
   display: grid;
   width: 30px;
   height: 30px;
+  margin-left: 12px;
   place-items: center;
   border: 0;
   border-radius: 0;
@@ -517,10 +519,8 @@ p {
 }
 
 .player-name {
-  overflow: hidden;
-  flex: 1;
+  flex: 0 0 auto;
   font-weight: 600;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

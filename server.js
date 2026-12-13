@@ -33,6 +33,10 @@ app.get("/play", (_request, response) => {
   response.sendFile(path.join(__dirname, "public", "play.html"));
 });
 
+app.get("/healthz", (_request, response) => {
+  response.status(200).json({ status: "ok", uptime: process.uptime() });
+});
+
 function generateRoomCode() {
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   let code;
@@ -430,7 +434,9 @@ io.on("connection", (socket) => {
   });
 
   socket.on("join_room", (payload = {}, acknowledge = () => {}) => {
-    const name = cleanName(payload.name);
+    const rawName =
+      typeof payload.name === "string" ? payload.name.trim() : "";
+    const name = cleanName(rawName);
     const code =
       typeof payload.code === "string"
         ? payload.code.trim().toUpperCase()
@@ -438,6 +444,14 @@ io.on("connection", (socket) => {
 
     if (!name) {
       acknowledge({ ok: false, error: "Please enter your name." });
+      return;
+    }
+
+    if (rawName.length > 10) {
+      acknowledge({
+        ok: false,
+        error: "Name must be 10 characters or less.",
+      });
       return;
     }
 
