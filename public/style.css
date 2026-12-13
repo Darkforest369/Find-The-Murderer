@@ -476,7 +476,6 @@ p {
   min-height: 68px;
   min-width: max-content;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   border: 1px solid #383838;
   border-radius: 14px;
@@ -489,6 +488,7 @@ p {
   display: grid;
   width: 30px;
   height: 30px;
+  flex-shrink: 0;
   margin-left: 12px;
   place-items: center;
   border: 0;
@@ -519,12 +519,14 @@ p {
 }
 
 .player-name {
-  flex: 0 0 auto;
+  flex-grow: 1;
   font-weight: 600;
+  text-align: center;
   white-space: nowrap;
 }
 
 .host-badge {
+  flex-shrink: 0;
   border: 1px solid rgba(211, 41, 56, 0.55);
   border-radius: 999px;
   padding: 4px 7px;

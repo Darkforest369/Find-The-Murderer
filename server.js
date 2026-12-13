@@ -303,11 +303,12 @@ function getRoomPlayerBySocket(room, socketId) {
 
 function closeRoom(room) {
   clearRoomTimers(room);
+  const host = room.players.find((player) => player.isHost);
   room.players.forEach((player) => {
     socketRooms.delete(player.socketId);
   });
   rooms.delete(room.code);
-  io.to(room.code).emit("roomClosed");
+  io.to(room.code).except(host.socketId).emit("roomClosed");
   io.in(room.code).socketsLeave(room.code);
 }
 

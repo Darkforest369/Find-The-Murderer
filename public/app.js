@@ -520,7 +520,7 @@ leaveRoomButton.addEventListener("click", () => {
     (result) => {
       if (!result?.ok) {
         showToast(result?.error || "Unable to leave room.", "error");
-      } else if (!currentIsHost) {
+      } else {
         goHome();
       }
     },
@@ -601,6 +601,11 @@ socket.on("kicked", () => {
 });
 
 socket.on("roomClosed", () => {
+  if (currentIsHost) {
+    goHome();
+    return;
+  }
+
   redirectWithPendingToast("The Host has ended the room.");
 });
 
