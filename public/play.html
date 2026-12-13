@@ -101,28 +101,36 @@
       </section>
 
       <section id="game-screen" class="game-panel hidden">
-        <div id="role-reveal-screen" class="cinematic-screen hidden">
-          <p id="role-reveal-text" class="cinematic-line">
-            <span id="role-reveal-prefix" class="cinematic-text"></span>
-            <span id="role-wheel" class="role-text"></span>
-          </p>
-        </div>
-
-        <div id="night-screen" class="cinematic-screen hidden">
-          <div id="night-lines" class="night-lines" aria-live="polite"></div>
-          <aside id="action-panel" class="action-panel hidden">
-            <p id="action-title" class="action-title"></p>
-            <p id="action-warning" class="action-warning hidden"></p>
-            <div id="action-options" class="action-options"></div>
-            <p id="action-result" class="action-result"></p>
+        <div class="game-layout">
+          <aside id="game-sidebar" class="game-sidebar">
+            <div id="sidebar-role" class="sidebar-role hidden"></div>
+            <div id="sidebar-chat" class="sidebar-chat"></div>
           </aside>
-        </div>
 
-        <div id="private-chat-screen" class="cinematic-screen hidden">
-          <p class="cinematic-text sunrise-text">The sun rises...</p>
-          <p class="cinematic-text private-chat-text">
-            Private Chat Starting...
-          </p>
+          <main id="game-main" class="game-main">
+            <div id="role-reveal-screen" class="cinematic-screen hidden">
+              <div id="role-reveal-text" class="role-reveal-text">
+                <p id="role-reveal-prefix" class="cinematic-text">
+                  You are the
+                </p>
+                <div id="role-wheel" class="role-wheel">
+                  <div id="role-wheel-track" class="role-wheel-track"></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="night-screen" class="cinematic-screen hidden">
+              <div id="night-step" class="night-step" aria-live="polite"></div>
+              <aside id="action-panel" class="action-panel hidden">
+                <p id="action-title" class="action-title"></p>
+                <p id="action-warning" class="action-warning hidden"></p>
+                <div id="action-options" class="action-options"></div>
+                <p id="action-result" class="action-result"></p>
+              </aside>
+            </div>
+
+            <div id="private-chat-screen" class="cinematic-screen hidden"></div>
+          </main>
         </div>
       </section>
     </main>

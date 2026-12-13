@@ -549,19 +549,55 @@ p {
   position: fixed;
   inset: 0;
   z-index: 20;
-  display: grid;
   width: 100%;
   min-height: 100vh;
-  place-items: center;
   overflow: hidden;
   background: #000;
   text-align: center;
 }
 
+.game-layout {
+  display: grid;
+  width: 100%;
+  height: 100vh;
+  grid-template-columns: 280px minmax(0, 1fr);
+  padding-top: 64px;
+  background: #000;
+}
+
+.game-sidebar {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 28px 24px;
+  background: #090909;
+}
+
+.sidebar-role {
+  margin-bottom: 28px;
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  line-height: 1;
+  text-align: center;
+}
+
+.sidebar-chat {
+  flex: 1;
+  min-height: 0;
+}
+
+.game-main {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .cinematic-screen {
   display: grid;
   width: 100%;
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
   place-items: center;
   padding: 24px;
   background: #000;
@@ -619,22 +655,46 @@ p {
   text-shadow: 0 0 10px rgba(224, 224, 224, 0.6), 0 0 20px rgba(224, 224, 224, 0.3);
 }
 
-#role-reveal-text {
-  max-width: 94vw;
+.role-reveal-text {
+  width: min(94vw, 920px);
   margin: 0;
-  font-size: clamp(2rem, 7vw, 4.8rem);
-  line-height: 1.2;
 }
 
 #role-reveal-prefix {
-  font-size: 0.55em;
-  vertical-align: 0.18em;
+  margin: 0 0 24px;
+  font-size: clamp(1.5rem, 4vw, 2.8rem);
+  line-height: 1;
 }
 
-#role-wheel {
-  display: inline-block;
-  min-width: 7ch;
-  font-size: 1.25em;
+.role-wheel {
+  width: 100%;
+  overflow: hidden;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 18%,
+    #000 82%,
+    transparent
+  );
+}
+
+.role-wheel-track {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  will-change: transform;
+}
+
+.role-wheel-item {
+  display: inline-flex;
+  width: 180px;
+  min-height: 116px;
+  flex: 0 0 180px;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(1.7rem, 4vw, 3rem);
 }
 
 .fade-out {
@@ -647,31 +707,32 @@ p {
   }
 }
 
+.night-screen,
 #night-screen {
   align-content: center;
   grid-template-rows: 1fr auto;
 }
 
-.night-lines {
-  width: min(90vw, 920px);
+.night-step {
+  width: min(94%, 1100px);
   margin: auto;
   color: #fff;
-  font-size: clamp(1.35rem, 4vw, 2.7rem);
-  line-height: 1.45;
 }
 
-.night-line {
-  min-height: 1.45em;
-  margin: 0 0 14px;
-  opacity: 0.78;
+.night-step-line {
+  margin: 0;
+  font-size: clamp(1.05rem, 3.4vw, 2.6rem);
+  line-height: 1.35;
+  opacity: 0.8;
+  white-space: nowrap;
   transition: opacity 180ms ease;
 }
 
-.night-line.line-complete {
+.night-step-line.step-complete {
   opacity: 1;
 }
 
-.night-line .role-text {
+.night-step-line .role-text {
   font-size: 1.12em;
 }
 
@@ -823,6 +884,35 @@ p {
 
   .toast-container {
     top: 78px;
+  }
+
+  .game-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) 92px;
+  }
+
+  .game-main {
+    grid-row: 1;
+  }
+
+  .game-sidebar {
+    grid-row: 2;
+    flex-direction: row;
+    align-items: center;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-right: 0;
+    padding: 12px 16px;
+  }
+
+  .sidebar-role {
+    margin: 0 16px 0 0;
+    font-size: clamp(1.5rem, 8vw, 2.2rem);
+  }
+
+  .role-wheel-item {
+    width: 150px;
+    min-height: 96px;
+    flex-basis: 150px;
   }
 }
 

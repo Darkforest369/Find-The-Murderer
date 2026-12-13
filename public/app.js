@@ -25,8 +25,10 @@ const toastContainer = document.querySelector("#toast-container");
 const roleRevealScreen = document.querySelector("#role-reveal-screen");
 const roleRevealPrefix = document.querySelector("#role-reveal-prefix");
 const roleWheel = document.querySelector("#role-wheel");
+const roleWheelTrack = document.querySelector("#role-wheel-track");
+const sidebarRole = document.querySelector("#sidebar-role");
 const nightScreen = document.querySelector("#night-screen");
-const nightLines = document.querySelector("#night-lines");
+const nightStepElement = document.querySelector("#night-step");
 const actionPanel = document.querySelector("#action-panel");
 const actionTitle = document.querySelector("#action-title");
 const actionWarning = document.querySelector("#action-warning");
@@ -260,54 +262,60 @@ async function typeText(element, text, delayMs, runId, runType) {
 }
 
 function startRoleWheel(finalRole, runId) {
-  let roleIndex = 0;
-  let intervalId;
-  let stageIndex = 0;
-  const stages = [
-    { intervalMs: 55, durationMs: 750 },
-    { intervalMs: 120, durationMs: 750 },
-    { intervalMs: 230, durationMs: 750 },
-    { intervalMs: 390, durationMs: 750 },
+  roleWheelTrack.replaceChildren();
+  roleWheelTrack.style.transition = "none";
+  roleWheelTrack.style.transform = "translate3d(0, 0, 0)";
+
+  const repeatedRoles = [
+    ...roleNames,
+    ...roleNames,
+    ...roleNames,
   ];
+  repeatedRoles.forEach((role) => {
+    const item = document.createElement("span");
+    item.textContent = role;
+    setRoleText(item, role);
+    item.classList.add("role-wheel-item");
+    roleWheelTrack.append(item);
+  });
 
-  const cycleRole = () => {
-    const role = roleNames[roleIndex % roleNames.length];
-    roleIndex += 1;
-    roleWheel.textContent = `[${role}]`;
-    setRoleText(roleWheel, role);
-  };
+  const finalIndex =
+    roleNames.length * 2 + roleNames.indexOf(finalRole);
+  const finalItem = roleWheelTrack.children[finalIndex];
 
-  const scheduleStage = () => {
-    clearInterval(intervalId);
-    if (runId !== revealRunId) {
-      return;
-    }
-    const stage = stages[stageIndex];
-    intervalId = setInterval(cycleRole, stage.intervalMs);
-
-    setTimeout(() => {
-      stageIndex += 1;
-      if (stageIndex < stages.length) {
-        scheduleStage();
-      } else {
-        clearInterval(intervalId);
-        roleWheel.textContent = `[${finalRole}]`;
-        setRoleText(roleWheel, finalRole);
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (runId !== revealRunId) {
+        return;
       }
-    }, stage.durationMs);
-  };
 
-  scheduleStage();
+      const target =
+        finalItem.offsetLeft -
+        (roleWheel.clientWidth - finalItem.offsetWidth) / 2;
+      roleWheelTrack.style.transition =
+        "transform 3s cubic-bezier(0.12, 0.72, 0.28, 1)";
+      roleWheelTrack.style.transform =
+        `translate3d(${-target}px, 0, 0)`;
+    });
+  });
+
+  setTimeout(() => {
+    if (runId === revealRunId) {
+      setRoleText(sidebarRole, finalRole);
+      sidebarRole.textContent = finalRole;
+      sidebarRole.classList.remove("hidden");
+    }
+  }, 3_000);
 }
 
-function startRoleReveal(role, durationMs = 8_500) {
+function startRoleReveal(role, durationMs = 5_000) {
   revealRunId += 1;
   const runId = revealRunId;
   currentRole = role;
   showCinematicScreen(roleRevealScreen);
-  roleRevealPrefix.textContent = "";
-  roleWheel.textContent = "";
-  typeText(roleRevealPrefix, "You are the ", 85, runId, "reveal");
+  roleRevealPrefix.textContent = "You are the";
+  sidebarRole.classList.add("hidden");
+  sidebarRole.textContent = "";
   startRoleWheel(role, runId);
 
   setTimeout(() => {
@@ -317,18 +325,18 @@ function startRoleReveal(role, durationMs = 8_500) {
   }, durationMs - 500);
 }
 
-function createNightLine(line) {
+function createNightStep(step) {
   const paragraph = document.createElement("p");
-  paragraph.className = "night-line";
+  paragraph.className = "night-step-line";
 
   const prefix = document.createElement("span");
   prefix.className = "cinematic-text";
   paragraph.append(prefix);
 
-  if (line.role) {
+  if (step.role) {
     const role = document.createElement("span");
     role.className = "role-text";
-    setRoleText(role, line.role);
+    setRoleText(role, step.role);
     paragraph.append(role);
 
     const suffix = document.createElement("span");
@@ -340,17 +348,17 @@ function createNightLine(line) {
   return { paragraph, prefix };
 }
 
-async function typeNightLine(line, runId) {
-  const elements = createNightLine(line);
-  nightLines.append(elements.paragraph);
+async function typeNightStep(step, runId) {
+  const elements = createNightStep(step);
+  nightStepElement.replaceChildren(elements.paragraph);
 
-  await typeText(elements.prefix, line.prefix, 95, runId, "night");
-  if (line.role) {
-    await typeText(elements.role, `[${line.role}]`, 95, runId, "night");
-    await typeText(elements.suffix, line.suffix, 95, runId, "night");
+  await typeText(elements.prefix, step.prefix, 95, runId, "night");
+  if (step.role) {
+    await typeText(elements.role, step.role, 95, runId, "night");
+    await typeText(elements.suffix, step.suffix, 95, runId, "night");
   }
 
-  elements.paragraph.classList.add("line-complete");
+  elements.paragraph.classList.add("step-complete");
   return elements;
 }
 
@@ -408,10 +416,10 @@ function renderPlayerActions(role, action, excludeSelf) {
   });
 }
 
-function showMurdererAction() {
+function showMurdererAction(poisoned = currentPoisoned) {
   actionTitle.textContent = "Select a player to kill.";
-  actionWarning.classList.toggle("hidden", !currentPoisoned);
-  actionWarning.textContent = currentPoisoned
+  actionWarning.classList.toggle("hidden", !poisoned);
+  actionWarning.textContent = poisoned
     ? "You have been poisoned. You cannot kill tonight."
     : "";
   actionOptions.replaceChildren();
@@ -422,12 +430,12 @@ function showMurdererAction() {
       const button = createActionButton(player, () => {
         emitNightAction("kill", player.playerId);
       });
-      button.disabled = currentPoisoned;
+      button.disabled = poisoned;
       actionOptions.append(button);
     });
 }
 
-function showActionPanel(role) {
+function showActionPanel(role, payload) {
   actionPanel.classList.remove("hidden");
   actionPanel.classList.remove("slide-up");
   void actionPanel.offsetWidth;
@@ -441,7 +449,7 @@ function showActionPanel(role) {
     actionTitle.textContent = "Select a player to poison.";
     renderPlayerActions(role, "poison", true);
   } else if (role === "Murderer") {
-    showMurdererAction();
+    showMurdererAction(payload.poisonedMurderer);
   } else if (role === "Guardian") {
     actionTitle.textContent = "Select a player to protect.";
     renderPlayerActions(role, "protect", false);
@@ -455,16 +463,36 @@ function showActionPanel(role) {
   }
 }
 
-async function runNightSequence(lines, runId) {
-  for (const line of lines) {
-    if (runId !== nightRunId) {
-      return;
-    }
-    await typeNightLine(line, runId);
-    if (line.role && line.role === currentRole) {
-      showActionPanel(line.role);
-    }
-    await wait(850);
+function showInfoPanel(info) {
+  if (!info) {
+    actionPanel.classList.add("hidden");
+    return;
+  }
+
+  actionPanel.classList.remove("hidden");
+  actionPanel.classList.remove("slide-up");
+  void actionPanel.offsetWidth;
+  actionPanel.classList.add("slide-up");
+  actionTitle.textContent = `${info.label}: ${info.value}`;
+  actionWarning.classList.add("hidden");
+  actionOptions.replaceChildren();
+  actionResult.textContent = "";
+}
+
+async function renderNightStep(payload, runId) {
+  if (runId !== nightRunId) {
+    return;
+  }
+
+  actionPanel.classList.add("hidden");
+  await typeNightStep(payload.step, runId);
+
+  if (payload.canAct) {
+    showActionPanel(payload.step.role, payload);
+  } else if (payload.poisonedMurderer) {
+    showActionPanel(payload.step.role, payload);
+  } else if (payload.info) {
+    showInfoPanel(payload.info);
   }
 }
 
@@ -475,9 +503,9 @@ function startNightSequence(payload) {
   currentPoisoned = payload.poisoned;
   currentNightPlayers = payload.alivePlayers;
   showCinematicScreen(nightScreen);
-  nightLines.replaceChildren();
+  nightStepElement.replaceChildren();
   actionPanel.classList.add("hidden");
-  runNightSequence(payload.lines, runId);
+  renderNightStep(payload, runId);
 }
 
 function showPrivateChatStarting() {
@@ -581,7 +609,7 @@ socket.on("role_reveal", (payload) => {
   startRoleReveal(payload.role, payload.revealDurationMs);
 });
 
-socket.on("night_phase", (payload) => {
+socket.on("night_step", (payload) => {
   startNightSequence(payload);
 });
 
