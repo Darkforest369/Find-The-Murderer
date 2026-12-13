@@ -35,6 +35,7 @@ const actionTitle = document.querySelector("#action-title");
 const actionWarning = document.querySelector("#action-warning");
 const actionOptions = document.querySelector("#action-options");
 const actionResult = document.querySelector("#action-result");
+const actionConfirmation = document.querySelector("#action-confirmation");
 const privateChatScreen = document.querySelector("#private-chat-screen");
 
 const params = new URLSearchParams(window.location.search);
@@ -417,7 +418,7 @@ function emitNightAction(action, targetId, callback) {
         actionResult.textContent = result.result;
       }
       disableActionOptions();
-      callback?.(result);
+      callback?.(result, targetId);
     },
   );
 }
@@ -430,7 +431,17 @@ function renderPlayerActions(role, action, excludeSelf) {
 
   options.forEach((player) => {
     const button = createActionButton(player, () => {
-      emitNightAction(action, player.playerId);
+      const callback =
+        action === "check"
+          ? (result) =>
+              showActionConfirmation(
+                `${player.name} tested ${result.result}`,
+                result.result,
+              )
+          : action === "poison"
+            ? () => showActionConfirmation(`You picked ${player.name}`)
+            : undefined;
+      emitNightAction(action, player.playerId, callback);
     });
     actionOptions.append(button);
   });
@@ -448,7 +459,9 @@ function showMurdererAction(poisoned = currentPoisoned) {
     .filter((player) => player.playerId !== currentPlayerId)
     .forEach((player) => {
       const button = createActionButton(player, () => {
-        emitNightAction("kill", player.playerId);
+        emitNightAction("kill", player.playerId, () => {
+          showActionConfirmation(`You picked ${player.name}`);
+        });
       });
       button.disabled = poisoned;
       actionOptions.append(button);
@@ -464,6 +477,7 @@ function showActionPanel(role, payload) {
   actionWarning.textContent = "";
   actionResult.textContent = "";
   actionResult.classList.remove("action-error");
+  hideActionConfirmation();
 
   if (role === "Poisoner") {
     actionTitle.textContent = "Select a player to poison.";
@@ -497,6 +511,46 @@ function showInfoPanel(info) {
   actionWarning.classList.add("hidden");
   actionOptions.replaceChildren();
   actionResult.textContent = "";
+  hideActionConfirmation();
+
+  actionTitle.replaceChildren();
+  if (info.role) {
+    const prefix = info.value.slice(0, info.value.lastIndexOf(info.role));
+    const role = document.createElement("span");
+    role.className = `role-text role-${info.role.toLowerCase()}`;
+    role.textContent = info.role;
+    actionTitle.append(prefix, role);
+  } else {
+    actionTitle.textContent = info.value;
+  }
+}
+
+function hideActionConfirmation() {
+  actionPanel.classList.remove("confirmation-active");
+  actionConfirmation.classList.add("hidden");
+  actionConfirmation.replaceChildren();
+}
+
+function showActionConfirmation(text, result = "") {
+  actionPanel.classList.add("confirmation-active");
+  actionConfirmation.classList.remove("hidden");
+  actionConfirmation.replaceChildren();
+
+  if (!result) {
+    actionConfirmation.textContent = text;
+    return;
+  }
+
+  const resultIndex = text.lastIndexOf(result);
+  const prefix = text.slice(0, resultIndex);
+  const resultElement = document.createElement("span");
+  resultElement.className =
+    result.toUpperCase() === "POSITIVE"
+      ? "confirmation-positive"
+      : "confirmation-negative";
+  resultElement.textContent =
+    result.toUpperCase() === "POSITIVE" ? "Positive" : "Negative";
+  actionConfirmation.append(prefix, resultElement);
 }
 
 async function renderNightStep(payload, runId) {
@@ -505,6 +559,7 @@ async function renderNightStep(payload, runId) {
   }
 
   actionPanel.classList.add("hidden");
+  hideActionConfirmation();
   await typeNightStep(payload.step, runId);
 
   if (runId !== nightRunId) {
@@ -518,7 +573,10 @@ async function renderNightStep(payload, runId) {
 
   if (payload.canAct) {
     showActionPanel(payload.step.role, payload);
-  } else if (payload.poisonedMurderer) {
+  } else if (
+    payload.poisonedMurderer &&
+    payload.role === "Murderer"
+  ) {
     showActionPanel(payload.step.role, payload);
   } else if (payload.info) {
     showInfoPanel(payload.info);

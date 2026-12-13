@@ -163,19 +163,23 @@ function buildNightSequence(room) {
       role: "Neighbour",
       suffix: " learns the info...",
     },
-    {
-      kind: "info",
-      prefix: "",
-      role: "Undertaker",
-      suffix: " learns the info...",
-    },
-    {
+  );
+
+  if (room.round === 1) {
+    steps.push({
       kind: "info",
       prefix: "",
       role: "Nurse",
       suffix: " learns the info...",
-    },
-  );
+    });
+  } else {
+    steps.push({
+      kind: "info",
+      prefix: "",
+      role: "Undertaker",
+      suffix: " learns the info...",
+    });
+  }
 
   steps.push({
     kind: "info",
@@ -209,7 +213,31 @@ function getNightStepInfo(room, player, step) {
   if (step?.role === "Neighbour" && player.role === "Neighbour") {
     return {
       label: "Evil neighbours detected",
-      value: wrongNeighbourCount(room, player),
+      value: `Evil neighbours detected: ${wrongNeighbourCount(room, player)}`,
+    };
+  }
+  if (step?.role === "Nurse" && player.role === "Nurse") {
+    const doctor = room.players.find(
+      (candidate) => candidate.role === "Doctor",
+    );
+    return {
+      label: "Nurse",
+      value: doctor
+        ? `The doctor is ${doctor.name}`
+        : "There is no doctor in play",
+    };
+  }
+  if (step?.role === "Undertaker" && player.role === "Undertaker") {
+    const executed = getPlayer(
+      room,
+      room.nightActions.murderTargetId,
+    );
+    return {
+      label: "Undertaker",
+      value: executed
+        ? `The executed player was a ${executed.role}`
+        : "No player was executed",
+      role: executed?.role,
     };
   }
   return null;
@@ -227,7 +255,9 @@ function buildNightStepPayload(room, player) {
       candidate.role === "Murderer" && candidate.alive,
   );
   const poisonedMurderer =
-    step.role === "Murderer" && Boolean(murderer?.poisoned);
+    step.role === "Murderer" &&
+    player.role === "Murderer" &&
+    Boolean(murderer?.poisoned);
   const canAct =
     step.kind === "action" &&
     step.role === player.role &&
@@ -248,8 +278,9 @@ function buildNightStepPayload(room, player) {
 
 function emitNightStepToPlayer(room, player) {
   const payload = buildNightStepPayload(room, player);
-  if (payload) {
-    io.to(player.socketId).emit("night_step", payload);
+  const targetSocket = io.sockets.sockets.get(player.socketId);
+  if (payload && targetSocket?.id === player.socketId) {
+    targetSocket.emit("night_step", payload);
   }
 }
 
@@ -303,14 +334,25 @@ function scheduleNightStep(room) {
   if (!shouldWaitForAction) {
     const roleIsMissing =
       step.role && !activeRoles(room).has(step.role);
-    const delayMs = roleIsMissing
-      ? 3_000 + Math.floor(Math.random() * 2_001)
-      : 4_000;
+    const delayMs =
+      roleIsMissing
+        ? 3_000 + Math.floor(Math.random() * 2_001)
+        : step.kind === "info" && step.role
+          ? 2_000
+          : 4_000;
     room.nightStepTimer = setTimeout(
       () => advanceNightSequence(room),
       delayMs,
     );
   }
+}
+
+function scheduleNightActionAdvance(room) {
+  clearNightStepTimer(room);
+  room.nightStepTimer = setTimeout(
+    () => advanceNightSequence(room),
+    2_000,
+  );
 }
 
 function startNight(room) {
@@ -392,10 +434,13 @@ function startRoleReveal(room) {
   emitRoomUpdate(room);
 
   room.players.forEach((player) => {
-    io.to(player.socketId).emit("role_reveal", {
-      role: player.role,
-      revealDurationMs: 5_000,
-    });
+    const targetSocket = io.sockets.sockets.get(player.socketId);
+    if (targetSocket?.id === player.socketId) {
+      targetSocket.emit("role_reveal", {
+        role: player.role,
+        revealDurationMs: 5_000,
+      });
+    }
   });
 
   room.roleRevealTimer = setTimeout(() => startNight(room), 5_000);
@@ -620,7 +665,7 @@ io.on("connection", (socket) => {
     emitRoomUpdate(room);
 
     if (room.state === "ROLE_REVEAL") {
-      io.to(socket.id).emit("role_reveal", {
+      socket.emit("role_reveal", {
         role: player.role,
         revealDurationMs: 5_000,
       });
@@ -814,9 +859,12 @@ io.on("connection", (socket) => {
       acknowledge({ ok: true, result: "Poison selected." });
 
       if (target.role === "Murderer") {
-        io.to(target.socketId).emit("night_status", { poisoned: true });
+        const targetSocket = io.sockets.sockets.get(target.socketId);
+        if (targetSocket?.id === target.socketId) {
+          targetSocket.emit("night_status", { poisoned: true });
+        }
       }
-      advanceNightSequence(room);
+      scheduleNightActionAdvance(room);
       return;
     }
 
@@ -841,7 +889,7 @@ io.on("connection", (socket) => {
 
       room.nightActions.murderTargetId = target.playerId;
       acknowledge({ ok: true, result: "Kill selected." });
-      advanceNightSequence(room);
+      scheduleNightActionAdvance(room);
       return;
     }
 
@@ -887,7 +935,7 @@ io.on("connection", (socket) => {
       }
 
       acknowledge({ ok: true, result });
-      advanceNightSequence(room);
+      scheduleNightActionAdvance(room);
       return;
     }
 
