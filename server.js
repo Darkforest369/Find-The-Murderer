@@ -113,7 +113,6 @@ function activeRoles(room) {
 }
 
 function buildNightSequence(room) {
-  const roles = activeRoles(room);
   const steps = [
     {
       kind: "info",
@@ -129,66 +128,54 @@ function buildNightSequence(room) {
     },
   ];
 
-  if (roles.has("Poisoner")) {
-    steps.push({
+  steps.push(
+    {
       kind: "action",
       action: "poison",
       prefix: "",
       role: "Poisoner",
       suffix: " picks a player's info to be wrong...",
-    });
-  }
-  if (roles.has("Murderer")) {
-    steps.push({
+    },
+    {
       kind: "action",
       action: "kill",
       prefix: "",
       role: "Murderer",
       suffix: " kills a player...",
-    });
-  }
-  if (roles.has("Doctor")) {
-    steps.push({
+    },
+    {
       kind: "action",
       action: "check",
       prefix: "",
       role: "Doctor",
       suffix: " learns who is poisoned...",
-    });
-  }
-  if (roles.has("Guardian")) {
-    steps.push({
+    },
+    {
       kind: "action",
       action: "protect",
       prefix: "",
       role: "Guardian",
       suffix: " protects a player...",
-    });
-  }
-  if (roles.has("Neighbour")) {
-    steps.push({
+    },
+    {
       kind: "info",
       prefix: "",
       role: "Neighbour",
       suffix: " learns the info...",
-    });
-  }
-  if (room.round >= 2 && roles.has("Undertaker")) {
-    steps.push({
+    },
+    {
       kind: "info",
       prefix: "",
       role: "Undertaker",
       suffix: " learns the info...",
-    });
-  }
-  if (room.round === 1 && roles.has("Nurse")) {
-    steps.push({
+    },
+    {
       kind: "info",
       prefix: "",
       role: "Nurse",
       suffix: " learns the info...",
-    });
-  }
+    },
+  );
 
   steps.push({
     kind: "info",
@@ -228,10 +215,10 @@ function getNightStepInfo(room, player, step) {
   return null;
 }
 
-function emitNightStepToPlayer(room, player) {
+function buildNightStepPayload(room, player) {
   const step = getCurrentNightStep(room);
   if (!step) {
-    return;
+    return null;
   }
 
   const players = alivePlayers(room);
@@ -246,7 +233,7 @@ function emitNightStepToPlayer(room, player) {
     step.role === player.role &&
     !poisonedMurderer;
 
-  io.to(player.socketId).emit("night_step", {
+  return {
     round: room.round,
     role: player.role,
     poisoned: player.poisoned,
@@ -256,7 +243,14 @@ function emitNightStepToPlayer(room, player) {
     poisonedMurderer,
     info: getNightStepInfo(room, player, step),
     alivePlayers: players,
-  });
+  };
+}
+
+function emitNightStepToPlayer(room, player) {
+  const payload = buildNightStepPayload(room, player);
+  if (payload) {
+    io.to(player.socketId).emit("night_step", payload);
+  }
 }
 
 function emitNightStep(room) {
@@ -303,12 +297,18 @@ function scheduleNightStep(room) {
   );
   const shouldWaitForAction =
     step.kind === "action" &&
+    activeRoles(room).has(step.role) &&
     !(step.role === "Murderer" && murderer?.poisoned);
 
   if (!shouldWaitForAction) {
+    const roleIsMissing =
+      step.role && !activeRoles(room).has(step.role);
+    const delayMs = roleIsMissing
+      ? 3_000 + Math.floor(Math.random() * 2_001)
+      : 4_000;
     room.nightStepTimer = setTimeout(
       () => advanceNightSequence(room),
-      4_000,
+      delayMs,
     );
   }
 }
@@ -332,7 +332,6 @@ function startNight(room) {
 
   emitRoomUpdate(room);
   emitNightStep(room);
-  scheduleNightStep(room);
 }
 
 function endNight(room) {
@@ -633,6 +632,56 @@ io.on("connection", (socket) => {
         killedPlayer: null,
       });
     }
+  });
+
+  socket.on("request_game_state", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+
+    if (!room || !player || socketRooms.get(socket.id) !== code) {
+      acknowledge({ ok: false, error: "Game state unavailable." });
+      return;
+    }
+
+    acknowledge({
+      ok: true,
+      room: roomSnapshot(room),
+      nightStep:
+        room.state === "NIGHT_PHASE"
+          ? buildNightStepPayload(room, player)
+          : null,
+    });
+  });
+
+  socket.on("night_step_complete", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = getNightActionRoom(socket, code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    const step = room ? getCurrentNightStep(room) : null;
+
+    if (
+      !room ||
+      !player ||
+      !step ||
+      payload.stepIndex !== room.nightStepIndex
+    ) {
+      acknowledge({ ok: false });
+      return;
+    }
+
+    scheduleNightStep(room);
+    acknowledge({ ok: true });
   });
 
   socket.on("leaveRoom", (payload = {}, acknowledge = () => {}) => {

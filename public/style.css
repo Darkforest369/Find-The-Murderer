@@ -714,16 +714,23 @@ p {
 }
 
 .night-step {
-  width: min(94%, 1100px);
-  margin: auto;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 15px;
   color: #fff;
+  text-align: center;
 }
 
 .night-step-line {
+  width: 100%;
   margin: 0;
-  font-size: clamp(1.05rem, 3.4vw, 2.6rem);
+  font-size: clamp(16px, 4vw, 24px);
   line-height: 1.35;
   opacity: 0.8;
+  text-align: center;
   white-space: nowrap;
   transition: opacity 180ms ease;
 }
@@ -733,7 +740,7 @@ p {
 }
 
 .night-step-line .role-text {
-  font-size: 1.12em;
+  font-size: inherit;
 }
 
 .action-panel {

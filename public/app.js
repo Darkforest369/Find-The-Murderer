@@ -3,6 +3,7 @@ const socket = io();
 const setupScreen = document.querySelector("#setup-screen");
 const lobbyScreen = document.querySelector("#lobby-screen");
 const gameScreen = document.querySelector("#game-screen");
+const gameMain = document.querySelector("#game-main");
 const setupForm = document.querySelector("#setup-form");
 const setupTitle = document.querySelector("#setup-title");
 const setupDescription = document.querySelector("#setup-description");
@@ -57,6 +58,7 @@ let currentPoisoned = false;
 let currentNightPlayers = [];
 let revealRunId = 0;
 let nightRunId = 0;
+let currentNightStepKey = "";
 
 function configureSetup() {
   if (setupMode === "join") {
@@ -80,6 +82,24 @@ function showCinematicScreen(screen) {
   });
   roleRevealScreen.classList.remove("fade-out");
   showScreen(gameScreen);
+}
+
+function clearNightOverlays() {
+  roleRevealScreen.classList.add("hidden");
+  roleRevealScreen.classList.remove("fade-out");
+  roleRevealScreen.getAnimations?.().forEach((animation) => {
+    animation.cancel();
+  });
+  ["opacity", "display", "z-index"].forEach((property) => {
+    roleRevealScreen.style.removeProperty(property);
+  });
+
+  gameMain.style.removeProperty("opacity");
+  gameMain.style.removeProperty("display");
+  gameMain.style.removeProperty("z-index");
+  gameMain.style.display = "none";
+  void gameMain.offsetHeight;
+  gameMain.style.removeProperty("display");
 }
 
 function setFormError(message) {
@@ -487,6 +507,15 @@ async function renderNightStep(payload, runId) {
   actionPanel.classList.add("hidden");
   await typeNightStep(payload.step, runId);
 
+  if (runId !== nightRunId) {
+    return;
+  }
+
+  socket.emit("night_step_complete", {
+    code: currentRoomCode,
+    stepIndex: payload.stepIndex,
+  });
+
   if (payload.canAct) {
     showActionPanel(payload.step.role, payload);
   } else if (payload.poisonedMurderer) {
@@ -497,11 +526,18 @@ async function renderNightStep(payload, runId) {
 }
 
 function startNightSequence(payload) {
+  const stepKey = `${payload.round}:${payload.stepIndex}`;
+  if (stepKey === currentNightStepKey) {
+    return;
+  }
+  currentNightStepKey = stepKey;
+
   nightRunId += 1;
   const runId = nightRunId;
   currentRole = payload.role;
   currentPoisoned = payload.poisoned;
   currentNightPlayers = payload.alivePlayers;
+  clearNightOverlays();
   showCinematicScreen(nightScreen);
   nightStepElement.replaceChildren();
   actionPanel.classList.add("hidden");
@@ -602,6 +638,19 @@ socket.on("room_update", (room) => {
   } else {
     updatePlayerBanner(room);
     showScreen(gameScreen);
+
+    if (room.state === "NIGHT_PHASE") {
+      clearNightOverlays();
+      socket.emit(
+        "request_game_state",
+        { code: room.code },
+        (result) => {
+          if (result?.ok && result.nightStep) {
+            startNightSequence(result.nightStep);
+          }
+        },
+      );
+    }
   }
 });
 
