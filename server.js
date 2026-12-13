@@ -2,6 +2,7 @@ const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
 const path = require("path");
+const { randomUUID } = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
@@ -92,10 +93,11 @@ function roomSnapshot(room) {
     code: room.code,
     state: room.state,
     round: room.round,
-    players: room.players.map(({ id, name, isHost }) => ({
-      id,
+    players: room.players.map(({ playerId, name, isHost, isDisconnected }) => ({
+      playerId,
       name,
       isHost,
+      isDisconnected,
     })),
   };
 }
@@ -171,25 +173,35 @@ function buildNightLines(room) {
 function alivePlayers(room) {
   return room.players
     .filter((player) => player.alive)
-    .map(({ id, name, role }) => ({ id, name, role }));
+    .map(({ playerId, name, role }) => ({
+      playerId,
+      name,
+      role,
+    }));
 }
 
 function getPlayer(room, playerId) {
-  return room.players.find((player) => player.id === playerId);
+  return room.players.find((player) => player.playerId === playerId);
 }
 
-function emitNightPhase(room) {
+function emitNightPhaseToPlayer(room, player) {
   const lines = buildNightLines(room);
   const players = alivePlayers(room);
 
+  io.to(player.socketId).emit("night_phase", {
+    round: room.round,
+    role: player.role,
+    poisoned: player.poisoned,
+    lines,
+    alivePlayers: players,
+  });
+}
+
+function emitNightPhase(room) {
   room.players.forEach((player) => {
-    io.to(player.id).emit("night_phase", {
-      round: room.round,
-      role: player.role,
-      poisoned: player.poisoned,
-      lines,
-      alivePlayers: players,
-    });
+    if (!player.isDisconnected) {
+      emitNightPhaseToPlayer(room, player);
+    }
   });
 }
 
@@ -233,16 +245,19 @@ function endNight(room) {
     !murderer.poisoned &&
     murderTarget &&
     murderTarget.alive &&
-    murderTarget.id !== murderer.id
+    murderTarget.playerId !== murderer.playerId
   ) {
     const wasProtected =
       guardian &&
       !guardian.poisoned &&
-      room.nightActions.guardianTargetId === murderTarget.id;
+      room.nightActions.guardianTargetId === murderTarget.playerId;
 
     if (!wasProtected) {
       murderTarget.alive = false;
-      killedPlayer = { id: murderTarget.id, name: murderTarget.name };
+      killedPlayer = {
+        playerId: murderTarget.playerId,
+        name: murderTarget.name,
+      };
     }
   }
 
@@ -269,13 +284,27 @@ function startRoleReveal(room) {
   emitRoomUpdate(room);
 
   room.players.forEach((player) => {
-    io.to(player.id).emit("role_reveal", {
+    io.to(player.socketId).emit("role_reveal", {
       role: player.role,
       revealDurationMs: 8_500,
     });
   });
 
   room.roleRevealTimer = setTimeout(() => startNight(room), 8_500);
+}
+
+function getRoomPlayerBySocket(room, socketId) {
+  return room?.players.find((player) => player.socketId === socketId);
+}
+
+function closeRoom(room) {
+  clearRoomTimers(room);
+  room.players.forEach((player) => {
+    socketRooms.delete(player.socketId);
+  });
+  rooms.delete(room.code);
+  io.to(room.code).emit("roomClosed");
+  io.in(room.code).socketsLeave(room.code);
 }
 
 function leaveCurrentRoom(socket) {
@@ -285,32 +314,26 @@ function leaveCurrentRoom(socket) {
   }
 
   const room = rooms.get(roomCode);
+
+  if (!room) {
+    socketRooms.delete(socket.id);
+    return;
+  }
+
+  const player = getRoomPlayerBySocket(room, socket.id);
+  const isHostLeaving = player?.isHost;
+
+  if (isHostLeaving) {
+    closeRoom(room);
+    return;
+  }
+
   socket.leave(roomCode);
   socketRooms.delete(socket.id);
 
-  if (!room) {
-    return;
-  }
-
-  const isHostLeaving = room.players.some(
-    (player) => player.id === socket.id && player.isHost,
+  room.players = room.players.filter(
+    (player) => player.socketId !== socket.id,
   );
-
-  if (isHostLeaving) {
-    clearRoomTimers(room);
-    room.players.forEach((player) => socketRooms.delete(player.id));
-    rooms.delete(roomCode);
-    io.to(roomCode).emit("room_update", {
-      code: roomCode,
-      state: "ROOM_ENDED",
-      round: room.round,
-      players: [],
-    });
-    io.in(roomCode).socketsLeave(roomCode);
-    return;
-  }
-
-  room.players = room.players.filter((player) => player.id !== socket.id);
 
   if (room.players.length === 0) {
     clearRoomTimers(room);
@@ -339,7 +362,7 @@ function getNightActionRoom(socket, code) {
 
 function getNightPlayer(room, socket) {
   return room.players.find(
-    (player) => player.id === socket.id && player.alive,
+    (player) => player.socketId === socket.id && player.alive,
   );
 }
 
@@ -348,7 +371,7 @@ function isValidTarget(room, targetId, playerId, excludeSelf) {
   return Boolean(
     target &&
       target.alive &&
-      (!excludeSelf || target.id !== playerId),
+      (!excludeSelf || target.playerId !== playerId),
   );
 }
 
@@ -356,7 +379,7 @@ function wrongNeighbourCount(room, player) {
   const realCount = room.players.filter(
     (other) =>
       other.alive &&
-      other.id !== player.id &&
+      other.playerId !== player.playerId &&
       EVIL_ROLES.has(other.role),
   ).length;
 
@@ -383,17 +406,26 @@ io.on("connection", (socket) => {
 
     leaveCurrentRoom(socket);
     const code = generateRoomCode();
+    const playerId = randomUUID();
     const room = {
       code,
       state: "LOBBY",
       round: 0,
-      players: [{ id: socket.id, name, isHost: true }],
+      players: [
+        {
+          playerId,
+          socketId: socket.id,
+          name,
+          isHost: true,
+          isDisconnected: false,
+        },
+      ],
     };
 
     rooms.set(code, room);
     socketRooms.set(socket.id, code);
     socket.join(code);
-    acknowledge({ ok: true, code });
+    acknowledge({ ok: true, code, playerId });
     emitRoomUpdate(room);
   });
 
@@ -420,12 +452,118 @@ io.on("connection", (socket) => {
       return;
     }
 
+    const nameAlreadyTaken = room.players.some(
+      (player) =>
+        player.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+    );
+    if (nameAlreadyTaken) {
+      acknowledge({ ok: false, error: "Name is already taken." });
+      return;
+    }
+
     leaveCurrentRoom(socket);
-    room.players.push({ id: socket.id, name, isHost: false });
+    const playerId = randomUUID();
+    room.players.push({
+      playerId,
+      socketId: socket.id,
+      name,
+      isHost: false,
+      isDisconnected: false,
+    });
     socketRooms.set(socket.id, code);
     socket.join(code);
-    acknowledge({ ok: true, code });
+    acknowledge({ ok: true, code, playerId });
     emitRoomUpdate(room);
+  });
+
+  socket.on("reconnectPlayer", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.roomCode === "string"
+        ? payload.roomCode.trim().toUpperCase()
+        : "";
+    const playerId =
+      typeof payload.playerId === "string" ? payload.playerId : "";
+    const room = rooms.get(code);
+    const player = room?.players.find(
+      (candidate) => candidate.playerId === playerId,
+    );
+
+    if (!room || !player) {
+      acknowledge({ ok: false, error: "Room or player not found." });
+      return;
+    }
+
+    player.socketId = socket.id;
+    player.isDisconnected = false;
+    socketRooms.set(socket.id, code);
+    socket.join(code);
+    acknowledge({ ok: true, code, playerId });
+    emitRoomUpdate(room);
+
+    if (room.state === "ROLE_REVEAL") {
+      io.to(socket.id).emit("role_reveal", {
+        role: player.role,
+        revealDurationMs: 8_500,
+      });
+    } else if (room.state === "NIGHT_PHASE") {
+      emitNightPhaseToPlayer(room, player);
+    } else if (room.state === "PRIVATE_CHAT_STARTING") {
+      io.to(socket.id).emit("night_end", {
+        state: room.state,
+        killedPlayer: null,
+      });
+    }
+  });
+
+  socket.on("leaveRoom", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+
+    if (!room || !player) {
+      acknowledge({ ok: false, error: "Room not found." });
+      return;
+    }
+
+    leaveCurrentRoom(socket);
+    acknowledge({ ok: true });
+  });
+
+  socket.on("kickPlayer", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const host = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    const target = room?.players.find(
+      (player) => player.playerId === payload.playerId,
+    );
+
+    if (!room || !host?.isHost || !target || target.playerId === host.playerId) {
+      acknowledge({ ok: false, error: "Unable to kick this player." });
+      return;
+    }
+
+    room.players = room.players.filter(
+      (player) => player.playerId !== target.playerId,
+    );
+    socketRooms.delete(target.socketId);
+    const targetSocket = io.sockets.sockets.get(target.socketId);
+    targetSocket?.leave(code);
+
+    if (target.socketId) {
+      io.to(target.socketId).emit("kicked");
+    }
+    emitRoomUpdate(room);
+    acknowledge({ ok: true });
   });
 
   socket.on("start_game", (payload = {}, acknowledge = () => {}) => {
@@ -434,7 +572,9 @@ io.on("connection", (socket) => {
         ? payload.code.trim().toUpperCase()
         : "";
     const room = rooms.get(code);
-    const player = room?.players.find(({ id }) => id === socket.id);
+    const player = room?.players.find(
+      ({ socketId }) => socketId === socket.id,
+    );
 
     if (!room || !player || !player.isHost) {
       acknowledge({ ok: false, error: "Only the host can start the game." });
@@ -477,7 +617,7 @@ io.on("connection", (socket) => {
     if (action === "poison" && player.role === "Poisoner") {
       if (
         room.nightActions.poisonTargetId ||
-        !isValidTarget(room, payload.targetId, player.id, true)
+        !isValidTarget(room, payload.targetId, player.playerId, true)
       ) {
         acknowledge({
           ok: false,
@@ -486,12 +626,12 @@ io.on("connection", (socket) => {
         return;
       }
 
-      room.nightActions.poisonTargetId = target.id;
+      room.nightActions.poisonTargetId = target.playerId;
       target.poisoned = true;
       acknowledge({ ok: true, result: "Poison selected." });
 
       if (target.role === "Murderer") {
-        io.to(target.id).emit("night_status", { poisoned: true });
+        io.to(target.socketId).emit("night_status", { poisoned: true });
       }
       return;
     }
@@ -506,7 +646,7 @@ io.on("connection", (socket) => {
       }
       if (
         room.nightActions.murderTargetId ||
-        !isValidTarget(room, payload.targetId, player.id, true)
+        !isValidTarget(room, payload.targetId, player.playerId, true)
       ) {
         acknowledge({
           ok: false,
@@ -515,7 +655,7 @@ io.on("connection", (socket) => {
         return;
       }
 
-      room.nightActions.murderTargetId = target.id;
+      room.nightActions.murderTargetId = target.playerId;
       acknowledge({ ok: true, result: "Kill selected." });
       return;
     }
@@ -523,7 +663,7 @@ io.on("connection", (socket) => {
     if (action === "protect" && player.role === "Guardian") {
       if (
         room.nightActions.guardianTargetId ||
-        !isValidTarget(room, payload.targetId, player.id, false)
+        !isValidTarget(room, payload.targetId, player.playerId, false)
       ) {
         acknowledge({
           ok: false,
@@ -532,7 +672,7 @@ io.on("connection", (socket) => {
         return;
       }
 
-      room.nightActions.guardianTargetId = target.id;
+      room.nightActions.guardianTargetId = target.playerId;
       acknowledge({ ok: true, result: "Protection selected." });
       return;
     }
@@ -540,7 +680,7 @@ io.on("connection", (socket) => {
     if (action === "check" && player.role === "Doctor") {
       if (
         room.nightActions.doctorTargetId ||
-        !isValidTarget(room, payload.targetId, player.id, false)
+        !isValidTarget(room, payload.targetId, player.playerId, false)
       ) {
         acknowledge({
           ok: false,
@@ -549,7 +689,7 @@ io.on("connection", (socket) => {
         return;
       }
 
-      room.nightActions.doctorTargetId = target.id;
+      room.nightActions.doctorTargetId = target.playerId;
       let result = target.poisoned ? "POSITIVE" : "NEGATIVE";
 
       if (player.poisoned) {
@@ -592,7 +732,17 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    leaveCurrentRoom(socket);
+    const roomCode = socketRooms.get(socket.id);
+    const room = rooms.get(roomCode);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+
+    socketRooms.delete(socket.id);
+    if (player) {
+      player.isDisconnected = true;
+      emitRoomUpdate(room);
+    }
   });
 });
 

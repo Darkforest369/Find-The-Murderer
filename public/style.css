@@ -207,6 +207,122 @@ p {
   padding: 24px;
 }
 
+.player-banner {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 100;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 10px clamp(16px, 4vw, 44px);
+  background: rgba(8, 8, 8, 0.94);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(14px);
+}
+
+.banner-room-code {
+  justify-self: start;
+  color: var(--blood-bright);
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.banner-player {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.banner-leave-button {
+  justify-self: end;
+  border: 1px solid #4a4a4a;
+  border-radius: 999px;
+  padding: 8px 14px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.toast-container {
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  z-index: 300;
+  display: flex;
+  width: min(360px, calc(100vw - 36px));
+  flex-direction: column-reverse;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 13px 15px;
+  opacity: 0;
+  transform: translateY(-18px);
+  transition:
+    opacity 260ms ease,
+    transform 260ms ease;
+  backdrop-filter: blur(12px);
+}
+
+.toast-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.toast-leaving {
+  opacity: 0;
+  transform: translateY(-12px);
+}
+
+.toast-success {
+  background: rgba(39, 174, 96, 0.16);
+}
+
+.toast-error {
+  background: rgba(211, 41, 56, 0.18);
+}
+
+.toast-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+}
+
+.toast-success .toast-icon {
+  background: #27ae60;
+}
+
+.toast-error .toast-icon {
+  background: #d32938;
+}
+
+.toast-message {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
 .play-shell {
   width: min(100%, 800px);
   margin: 0 auto;
@@ -284,13 +400,6 @@ p {
   gap: 12px;
 }
 
-.form-error {
-  min-height: 20px;
-  margin: 0;
-  color: #ff6673;
-  font-size: 0.9rem;
-}
-
 .setup-form .button {
   width: 100%;
   margin-top: 8px;
@@ -361,6 +470,7 @@ p {
 }
 
 .player-card {
+  position: relative;
   display: flex;
   min-height: 68px;
   align-items: center;
@@ -369,6 +479,22 @@ p {
   border-radius: 14px;
   padding: 12px;
   background: rgba(255, 255, 255, 0.035);
+}
+
+.kick-player-button {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: #d32938;
+  font-size: 0.72rem;
+  cursor: pointer;
 }
 
 .player-avatar {
@@ -404,11 +530,6 @@ p {
 
 .lobby-panel > .button {
   width: 100%;
-}
-
-#leave-room-button {
-  width: 100%;
-  margin-top: 12px;
 }
 
 .start-message {
@@ -674,6 +795,26 @@ p {
 
   .panel {
     border-radius: 18px;
+  }
+
+  .player-banner {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+    padding: 9px 12px;
+  }
+
+  .banner-player {
+    justify-self: center;
+    font-size: 0.88rem;
+  }
+
+  .banner-leave-button {
+    padding: 7px 9px;
+    font-size: 0.72rem;
+  }
+
+  .toast-container {
+    top: 78px;
   }
 }
 

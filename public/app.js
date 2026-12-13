@@ -10,7 +10,6 @@ const roomCodeField = document.querySelector("#room-code-field");
 const roomCodeInput = document.querySelector("#room-code");
 const playerNameInput = document.querySelector("#player-name");
 const submitButton = document.querySelector("#submit-button");
-const formError = document.querySelector("#form-error");
 const roomCodeDisplay = document.querySelector("#room-code-display");
 const playerList = document.querySelector("#player-list");
 const playerCount = document.querySelector("#player-count");
@@ -18,6 +17,11 @@ const startGameButton = document.querySelector("#start-game-button");
 const startMessage = document.querySelector("#start-message");
 const leaveRoomButton = document.querySelector("#leave-room-button");
 const backHomeLink = document.querySelector("#back-home-link");
+const playerBanner = document.querySelector("#player-banner");
+const bannerRoomCode = document.querySelector("#banner-room-code");
+const bannerPlayerName = document.querySelector("#banner-player-name");
+const bannerHostBadge = document.querySelector("#banner-host-badge");
+const toastContainer = document.querySelector("#toast-container");
 const roleRevealScreen = document.querySelector("#role-reveal-screen");
 const roleRevealPrefix = document.querySelector("#role-reveal-prefix");
 const roleWheel = document.querySelector("#role-wheel");
@@ -45,6 +49,7 @@ const roleNames = [
 let currentRoomCode = "";
 let currentPlayerId = "";
 let currentIsHost = false;
+let currentPlayerName = "";
 let currentRole = "";
 let currentPoisoned = false;
 let currentNightPlayers = [];
@@ -76,16 +81,57 @@ function showCinematicScreen(screen) {
 }
 
 function setFormError(message) {
-  formError.textContent = message;
   submitButton.disabled = false;
+  showToast(message, "error");
 }
 
 function clearLocalState() {
-  localStorage.clear();
-  sessionStorage.clear();
+  localStorage.removeItem("playerId");
+  localStorage.removeItem("roomCode");
   currentRoomCode = "";
   currentPlayerId = "";
   currentIsHost = false;
+}
+
+function showToast(message, type = "success") {
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${type}`;
+
+  const icon = document.createElement("span");
+  icon.className = "toast-icon";
+  icon.textContent = type === "success" ? "✓" : "✕";
+
+  const text = document.createElement("span");
+  text.className = "toast-message";
+  text.textContent = message;
+
+  toast.append(icon, text);
+
+  if (toastContainer.childElementCount >= 2) {
+    const oldest = toastContainer.firstElementChild;
+    oldest.classList.add("toast-leaving");
+    setTimeout(() => oldest.remove(), 260);
+  }
+
+  toastContainer.append(toast);
+  requestAnimationFrame(() => toast.classList.add("toast-visible"));
+  setTimeout(() => {
+    toast.classList.remove("toast-visible");
+    toast.classList.add("toast-leaving");
+    setTimeout(() => toast.remove(), 260);
+  }, 3000);
+}
+
+function updatePlayerBanner(room) {
+  const me = room.players.find(
+    (player) => player.playerId === currentPlayerId,
+  );
+  currentPlayerName = me?.name || currentPlayerName;
+  currentIsHost = Boolean(me?.isHost);
+  bannerRoomCode.textContent = room.code;
+  bannerPlayerName.textContent = currentPlayerName;
+  bannerHostBadge.classList.toggle("hidden", !currentIsHost);
+  playerBanner.classList.remove("hidden");
 }
 
 function goHome(message = "") {
@@ -101,6 +147,11 @@ function renderLobby(room) {
     room.players.length === 1 ? "player" : "players"
   } joined`;
   playerList.replaceChildren();
+
+  const me = room.players.find(
+    (player) => player.playerId === currentPlayerId,
+  );
+  currentIsHost = Boolean(me?.isHost);
 
   room.players.forEach((player) => {
     const card = document.createElement("article");
@@ -123,11 +174,32 @@ function renderLobby(room) {
       card.append(badge);
     }
 
+    if (currentIsHost && player.playerId !== currentPlayerId) {
+      const kickButton = document.createElement("button");
+      kickButton.type = "button";
+      kickButton.className = "kick-player-button";
+      kickButton.textContent = "✖";
+      kickButton.setAttribute(
+        "aria-label",
+        `Kick ${player.name}`,
+      );
+      kickButton.addEventListener("click", () => {
+        socket.emit(
+          "kickPlayer",
+          { code: currentRoomCode, playerId: player.playerId },
+          (result) => {
+            if (!result?.ok) {
+              showToast(result?.error || "Unable to kick player.", "error");
+            }
+          },
+        );
+      });
+      card.append(kickButton);
+    }
+
     playerList.append(card);
   });
 
-  const me = room.players.find((player) => player.id === currentPlayerId);
-  currentIsHost = Boolean(me?.isHost);
   startGameButton.classList.toggle("hidden", !currentIsHost);
   startMessage.classList.toggle("hidden", currentIsHost);
 
@@ -141,6 +213,7 @@ function renderLobby(room) {
       : "Start Game";
   }
 
+  updatePlayerBanner(room);
   showScreen(lobbyScreen);
 }
 
@@ -317,12 +390,12 @@ function emitNightAction(action, targetId, callback) {
 function renderPlayerActions(role, action, excludeSelf) {
   actionOptions.replaceChildren();
   const options = currentNightPlayers.filter(
-    (player) => !excludeSelf || player.id !== currentPlayerId,
+    (player) => !excludeSelf || player.playerId !== currentPlayerId,
   );
 
   options.forEach((player) => {
     const button = createActionButton(player, () => {
-      emitNightAction(action, player.id);
+      emitNightAction(action, player.playerId);
     });
     actionOptions.append(button);
   });
@@ -337,10 +410,10 @@ function showMurdererAction() {
   actionOptions.replaceChildren();
 
   currentNightPlayers
-    .filter((player) => player.id !== currentPlayerId)
+    .filter((player) => player.playerId !== currentPlayerId)
     .forEach((player) => {
       const button = createActionButton(player, () => {
-        emitNightAction("kill", player.id);
+        emitNightAction("kill", player.playerId);
       });
       button.disabled = currentPoisoned;
       actionOptions.append(button);
@@ -407,7 +480,6 @@ function showPrivateChatStarting() {
 
 setupForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  formError.textContent = "";
   submitButton.disabled = true;
 
   const payload = {
@@ -422,6 +494,10 @@ setupForm.addEventListener("submit", (event) => {
     }
 
     currentRoomCode = result.code;
+    currentPlayerId = result.playerId;
+    currentPlayerName = playerNameInput.value.trim();
+    localStorage.setItem("roomCode", currentRoomCode);
+    localStorage.setItem("playerId", currentPlayerId);
   });
 });
 
@@ -431,7 +507,17 @@ backHomeLink.addEventListener("click", (event) => {
 });
 
 leaveRoomButton.addEventListener("click", () => {
-  goHome();
+  socket.emit(
+    "leaveRoom",
+    { code: currentRoomCode },
+    (result) => {
+      if (!result?.ok) {
+        showToast(result?.error || "Unable to leave room.", "error");
+      } else if (!currentIsHost) {
+        goHome();
+      }
+    },
+  );
 });
 
 startGameButton.addEventListener("click", () => {
@@ -441,16 +527,34 @@ startGameButton.addEventListener("click", () => {
       startGameButton.disabled = false;
       startMessage.textContent = result?.error || "Unable to start the game.";
       startMessage.classList.remove("hidden");
+      showToast(result?.error || "Unable to start the game.", "error");
     }
   });
 });
 
 socket.on("connect", () => {
-  currentPlayerId = socket.id;
+  const storedPlayerId = localStorage.getItem("playerId");
+  const storedRoomCode = localStorage.getItem("roomCode");
+
+  if (storedPlayerId && storedRoomCode) {
+    currentPlayerId = storedPlayerId;
+    currentRoomCode = storedRoomCode;
+    socket.emit(
+      "reconnectPlayer",
+      { playerId: storedPlayerId, roomCode: storedRoomCode },
+      (result) => {
+        if (!result?.ok) {
+          clearLocalState();
+          showToast(result?.error || "Unable to reconnect.", "error");
+        }
+      },
+    );
+  }
 });
 
 socket.on("room_update", (room) => {
-  currentPlayerId = socket.id;
+  currentPlayerId =
+    localStorage.getItem("playerId") || currentPlayerId;
 
   if (room.state === "ROOM_ENDED") {
     goHome("host-ended");
@@ -460,6 +564,7 @@ socket.on("room_update", (room) => {
   if (room.state === "LOBBY") {
     renderLobby(room);
   } else {
+    updatePlayerBanner(room);
     showScreen(gameScreen);
   }
 });
@@ -481,6 +586,18 @@ socket.on("night_status", (payload) => {
 
 socket.on("night_end", () => {
   showPrivateChatStarting();
+});
+
+socket.on("kicked", () => {
+  clearLocalState();
+  showToast("You have been kicked from the room.", "error");
+  setTimeout(() => goHome(), 3000);
+});
+
+socket.on("roomClosed", () => {
+  clearLocalState();
+  showToast("The Host has ended the room.", "error");
+  setTimeout(() => goHome(), 3000);
 });
 
 configureSetup();
