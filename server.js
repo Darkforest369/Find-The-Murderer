@@ -84,9 +84,6 @@ function assignRoles(players) {
 }
 
 function clearRoomTimers(room) {
-  if (room?.roleRevealTimer) {
-    clearTimeout(room.roleRevealTimer);
-  }
   clearNightStepTimer(room);
 }
 
@@ -474,8 +471,6 @@ function startNight(room) {
   };
   room.nightSequence = buildNightSequence(room);
   room.nightStepIndex = 0;
-  room.roleRevealTimer = null;
-
   emitRoomUpdate(room);
   updateNightState(room);
   emitNightState(room);
@@ -535,6 +530,7 @@ function startRoleReveal(room) {
   });
 
   room.state = "ROLE_REVEAL";
+  room.roleRevealDone = new Set();
   room.round = 0;
   room.nightActions = null;
   emitRoomUpdate(room);
@@ -549,7 +545,6 @@ function startRoleReveal(room) {
     }
   });
 
-  room.roleRevealTimer = setTimeout(() => startNight(room), 5_000);
 }
 
 function getRoomPlayerBySocket(room, socketId) {
@@ -917,6 +912,38 @@ io.on("connection", (socket) => {
 
     acknowledge({ ok: true });
     startRoleReveal(room);
+  });
+
+  socket.on("role_reveal_done", (payload = {}, acknowledge = () => {}) => {
+    const ack = typeof acknowledge === "function"
+      ? acknowledge
+      : () => {};
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+
+    if (
+      !room ||
+      !player ||
+      room.state !== "ROLE_REVEAL"
+    ) {
+      ack({ ok: false });
+      return;
+    }
+
+    room.roleRevealDone.add(player.playerId);
+    const allDone = room.players
+      .filter((candidate) => !candidate.isDisconnected)
+      .every((candidate) => room.roleRevealDone.has(candidate.playerId));
+    if (allDone) {
+      startNight(room);
+    }
+    ack({ ok: true });
   });
 
   socket.on("night_action", (payload = {}, acknowledge = () => {}) => {

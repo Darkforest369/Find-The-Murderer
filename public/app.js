@@ -62,6 +62,8 @@ let nightRunId = 0;
 let roleRevealInProgress = false;
 let roleRevealPauseTimer = null;
 let roleRevealScaleFallback = null;
+let roleRevealFadeOutTimer = null;
+let roleRevealFadeOutInProgress = false;
 let pendingNightStep = null;
 let currentNightStepKey = "";
 let lastRenderedStepIndex = -1;
@@ -137,15 +139,10 @@ function showToast(message, type = "success") {
   toast.append(icon, text);
 
   const firstToast = toastContainer.firstElementChild;
-  const gapPx =
-    Number.parseFloat(getComputedStyle(toastContainer).gap) || 10;
-  const step = firstToast ? firstToast.offsetHeight + gapPx : 0;
-  const previousPositions = Array.from(toastContainer.children).map(
-    (existingToast) => ({
-      toast: existingToast,
-      top: existingToast.getBoundingClientRect().top,
-    }),
-  );
+  const step = firstToast
+    ? firstToast.getBoundingClientRect().height + 10
+    : 0;
+  const existingToasts = Array.from(toastContainer.children);
 
   if (toastContainer.childElementCount >= 2) {
     const oldest = toastContainer.firstElementChild;
@@ -153,21 +150,38 @@ function showToast(message, type = "success") {
     oldest.style.transition = "none";
     oldest.style.transform = `translateY(${step}px)`;
     void oldest.offsetHeight;
+    let fadeStarted = false;
+    const startFade = () => {
+      if (fadeStarted) {
+        return;
+      }
+      fadeStarted = true;
+      oldest.style.transition = "opacity 200ms ease-out";
+      oldest.style.opacity = "0";
+      setTimeout(() => oldest.remove(), 210);
+    };
+    const fallback = setTimeout(startFade, 320);
+    oldest.addEventListener(
+      "transitionend",
+      (event) => {
+        if (event.propertyName !== "transform") {
+          return;
+        }
+        clearTimeout(fallback);
+        startFade();
+      },
+      { once: true },
+    );
     requestAnimationFrame(() => {
       oldest.style.removeProperty("transition");
       requestAnimationFrame(() => {
         oldest.style.transform = `translateY(${2 * step}px)`;
       });
     });
-    setTimeout(() => {
-      oldest.style.transition = "opacity 200ms ease-out";
-      oldest.style.opacity = "0";
-      setTimeout(() => oldest.remove(), 210);
-    }, 310);
   }
 
   toastContainer.append(toast);
-  previousPositions.forEach(({ toast: existingToast, top }) => {
+  existingToasts.forEach((existingToast, index) => {
     if (
       existingToast.classList.contains("toast-leaving") ||
       existingToast.classList.contains("toast-pushed-out")
@@ -175,18 +189,16 @@ function showToast(message, type = "success") {
       return;
     }
 
-    const delta = top - existingToast.getBoundingClientRect().top;
-    if (delta === 0) {
-      return;
-    }
-
+    const targetSlot =
+      existingToasts.length === 2 && index === 1 ? 1 : index + 1;
     existingToast.style.transition = "none";
-    existingToast.style.transform = `translateY(${delta}px)`;
+    existingToast.style.transform = "translateY(0)";
     void existingToast.offsetHeight;
     requestAnimationFrame(() => {
       existingToast.style.removeProperty("transition");
       requestAnimationFrame(() => {
-        existingToast.style.removeProperty("transform");
+        existingToast.style.transform =
+          `translateY(${targetSlot * step}px)`;
       });
     });
   });
@@ -439,6 +451,9 @@ function startRoleReveal(role, durationMs = 5_000) {
   roleRevealPauseTimer = null;
   clearTimeout(roleRevealScaleFallback);
   roleRevealScaleFallback = null;
+  clearTimeout(roleRevealFadeOutTimer);
+  roleRevealFadeOutTimer = null;
+  roleRevealFadeOutInProgress = false;
   roleRevealInProgress = true;
   pendingNightStep = null;
   const revealedRole = normalizeRole(role);
@@ -448,11 +463,6 @@ function startRoleReveal(role, durationMs = 5_000) {
   updateRoleBanner(null, false);
   startRoleWheel(revealedRole, runId);
 
-  setTimeout(() => {
-    if (runId === revealRunId) {
-      roleRevealScreen.classList.add("fade-out");
-    }
-  }, durationMs - 500);
 }
 
 function handleRoleRevealScaleComplete(event) {
@@ -466,12 +476,32 @@ function handleRoleRevealScaleComplete(event) {
   clearTimeout(roleRevealPauseTimer);
   roleRevealPauseTimer = setTimeout(() => {
     roleRevealPauseTimer = null;
-    if (pendingNightStep) {
-      const payload = pendingNightStep;
-      pendingNightStep = null;
-      startNightSequence(payload.payload, payload.immediate);
-    }
-  }, 4_000);
+    roleRevealFadeOutInProgress = true;
+    roleRevealScreen.addEventListener(
+      "animationend",
+      handleRoleRevealFadeOutComplete,
+      { once: true },
+    );
+    clearTimeout(roleRevealFadeOutTimer);
+    roleRevealFadeOutTimer = setTimeout(
+      handleRoleRevealFadeOutComplete,
+      550,
+    );
+    roleRevealScreen.classList.add("fade-out");
+  }, 3_000);
+}
+
+function handleRoleRevealFadeOutComplete(event) {
+  if (event && event.animationName !== "cinematic-fade-out") {
+    return;
+  }
+
+  clearTimeout(roleRevealFadeOutTimer);
+  roleRevealFadeOutTimer = null;
+  roleRevealFadeOutInProgress = false;
+  socket.emit("role_reveal_done", {
+    code: currentRoomCode,
+  });
 }
 
 function createNightStep(step) {
@@ -898,7 +928,11 @@ socket.on("role_reveal", (payload) => {
 });
 
 socket.on("night_state", (payload) => {
-  if (roleRevealInProgress || roleRevealPauseTimer) {
+  if (
+    roleRevealInProgress ||
+    roleRevealPauseTimer ||
+    roleRevealFadeOutInProgress
+  ) {
     pendingNightStep = {
       payload: payload?.nightStep,
       immediate: payload?.nightState?.elapsedMs > 0,

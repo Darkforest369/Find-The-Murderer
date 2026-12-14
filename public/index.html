@@ -66,15 +66,10 @@
         toast.append(icon, text);
 
         const firstToast = container.firstElementChild;
-        const gapPx =
-          Number.parseFloat(getComputedStyle(container).gap) || 10;
-        const step = firstToast ? firstToast.offsetHeight + gapPx : 0;
-        const previousPositions = Array.from(container.children).map(
-          (existingToast) => ({
-            toast: existingToast,
-            top: existingToast.getBoundingClientRect().top,
-          }),
-        );
+        const step = firstToast
+          ? firstToast.getBoundingClientRect().height + 10
+          : 0;
+        const existingToasts = Array.from(container.children);
 
         if (container.childElementCount >= 2) {
           const oldest = container.firstElementChild;
@@ -82,21 +77,38 @@
           oldest.style.transition = "none";
           oldest.style.transform = `translateY(${step}px)`;
           void oldest.offsetHeight;
+          let fadeStarted = false;
+          const startFade = () => {
+            if (fadeStarted) {
+              return;
+            }
+            fadeStarted = true;
+            oldest.style.transition = "opacity 200ms ease-out";
+            oldest.style.opacity = "0";
+            setTimeout(() => oldest.remove(), 210);
+          };
+          const fallback = setTimeout(startFade, 320);
+          oldest.addEventListener(
+            "transitionend",
+            (event) => {
+              if (event.propertyName !== "transform") {
+                return;
+              }
+              clearTimeout(fallback);
+              startFade();
+            },
+            { once: true },
+          );
           requestAnimationFrame(() => {
             oldest.style.removeProperty("transition");
             requestAnimationFrame(() => {
               oldest.style.transform = `translateY(${2 * step}px)`;
             });
           });
-          setTimeout(() => {
-            oldest.style.transition = "opacity 200ms ease-out";
-            oldest.style.opacity = "0";
-            setTimeout(() => oldest.remove(), 210);
-          }, 310);
         }
 
         container.append(toast);
-        previousPositions.forEach(({ toast: existingToast, top }) => {
+        existingToasts.forEach((existingToast, index) => {
           if (
             existingToast.classList.contains("toast-leaving") ||
             existingToast.classList.contains("toast-pushed-out")
@@ -104,18 +116,16 @@
             return;
           }
 
-          const delta = top - existingToast.getBoundingClientRect().top;
-          if (delta === 0) {
-            return;
-          }
-
-          existingToast.style.transform = `translateY(${delta}px)`;
+          const targetSlot =
+            existingToasts.length === 2 && index === 1 ? 1 : index + 1;
           existingToast.style.transition = "none";
+          existingToast.style.transform = "translateY(0)";
           void existingToast.offsetHeight;
           requestAnimationFrame(() => {
             existingToast.style.removeProperty("transition");
             requestAnimationFrame(() => {
-              existingToast.style.removeProperty("transform");
+              existingToast.style.transform =
+                `translateY(${targetSlot * step}px)`;
             });
           });
         });

@@ -259,22 +259,24 @@ p {
   top: 18px;
   left: 18px;
   z-index: 300;
-  display: flex;
+  display: block;
   width: min(360px, calc(100vw - 36px));
-  flex-direction: column-reverse;
-  gap: 10px;
   pointer-events: none;
 }
 
 .toast {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 12px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   padding: 13px 15px;
   opacity: 0;
-  transform: translateY(-120%);
+  transform: translateY(-120px);
   transition:
     opacity 300ms ease-out,
     transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -292,7 +294,7 @@ p {
 
 .toast-leaving {
   opacity: 0;
-  transform: translateY(-120%);
+  transform: translateY(-120px);
   animation: none;
 }
 
@@ -303,7 +305,7 @@ p {
 @keyframes toastSlideDown {
   from {
     opacity: 0;
-    transform: translateY(-120%);
+    transform: translateY(-120px);
   }
 
   to {
