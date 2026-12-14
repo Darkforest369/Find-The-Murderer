@@ -302,8 +302,7 @@ async function typeText(element, text, delayMs, runId, runType) {
 
 function startRoleWheel(finalRole, runId) {
   roleWheelTrack.replaceChildren();
-  roleWheelTrack.style.transition = "none";
-  roleWheelTrack.style.transform = "translateX(0px)";
+  roleWheel.scrollLeft = 0;
   roleWheel.classList.remove("wheel-finished");
 
   const repeatedRoles = [
@@ -318,15 +317,13 @@ function startRoleWheel(finalRole, runId) {
     item.textContent = role;
     setRoleText(item, role);
     item.classList.add("role-wheel-item");
-    if (role === finalRole) {
-      item.classList.add("selected");
-    }
     roleWheelTrack.append(item);
   });
 
   const finalIndex =
     roleNames.length * 2 + roleNames.indexOf(finalRole);
   const targetElement = roleWheelTrack.children[finalIndex];
+  targetElement.classList.add("selected");
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -334,29 +331,24 @@ function startRoleWheel(finalRole, runId) {
         return;
       }
 
-      const targetOffset =
-        targetElement.offsetLeft + targetElement.offsetWidth / 2;
-      const viewportCenter = window.innerWidth / 2;
-      const finalTranslate = viewportCenter - targetOffset;
-
-      roleWheelTrack.style.removeProperty("transition");
-      void roleWheelTrack.offsetWidth;
-      roleWheelTrack.style.transform =
-        `translateX(${finalTranslate}px)`;
+      targetElement.id = "target-role";
+      const target = document.getElementById('target-role');
+      if (target) {
+        target.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+          inline: 'center'
+        });
+      }
     });
   });
 
   setTimeout(() => {
     if (runId === revealRunId) {
       updateRoleBanner(finalRole, true);
-    }
-  }, 3_000);
-
-  setTimeout(() => {
-    if (runId === revealRunId) {
       roleWheel.classList.add("wheel-finished");
     }
-  }, 3_680);
+  }, 3_000);
 }
 
 function startRoleReveal(role, durationMs = 5_000) {
@@ -560,7 +552,7 @@ function showInfoPanel(info) {
     const countElement = document.createElement("span");
     countElement.className = `neighbour-count neighbour-count-${count}`;
     countElement.textContent = String(count);
-    actionTitle.append("Evil Neighbour Detected: ", countElement);
+    actionTitle.append("Evil Neighbour Detected:\u00a0", countElement);
   } else if (info.role) {
     const prefix = info.value.slice(0, info.value.lastIndexOf(info.role));
     const role = document.createElement("span");
