@@ -316,7 +316,6 @@ function advanceNightSequence(room) {
 }
 
 function scheduleNightStep(room) {
-  clearNightStepTimer(room);
   const step = getCurrentNightStep(room);
   if (!step) {
     return;
@@ -334,18 +333,21 @@ function scheduleNightStep(room) {
     activeRoles(room).has(step.role) &&
     !poisonedMurderer;
 
-  if (!shouldWaitForAction) {
-    const delayMs =
-      (roleIsMissing && step.kind === "action") || poisonedMurderer
-        ? 5_000 + Math.floor(Math.random() * 2_001)
-        : step.kind === "info" && step.role
-          ? 3_000
-          : 4_000;
-    room.nightStepTimer = setTimeout(
-      () => advanceNightSequence(room),
-      delayMs,
-    );
+  if (shouldWaitForAction) {
+    return;
   }
+
+  clearNightStepTimer(room);
+  const delayMs =
+    (roleIsMissing && step.kind === "action") || poisonedMurderer
+      ? 5_000 + Math.floor(Math.random() * 2_001)
+      : step.kind === "info" && step.role
+        ? 3_000
+        : 4_000;
+  room.nightStepTimer = setTimeout(
+    () => advanceNightSequence(room),
+    delayMs,
+  );
 }
 
 function scheduleNightActionAdvance(room) {

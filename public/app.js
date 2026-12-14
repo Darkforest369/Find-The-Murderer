@@ -59,8 +59,9 @@ let currentPoisoned = false;
 let currentNightPlayers = [];
 let revealRunId = 0;
 let nightRunId = 0;
-let roleRevealPauseUntil = 0;
-let nightStepTimer = null;
+let roleRevealInProgress = false;
+let roleRevealPauseTimer = null;
+let pendingNightStep = null;
 let currentNightStepKey = "";
 
 function configureSetup() {
@@ -159,11 +160,15 @@ function showToast(message, type = "success") {
       return;
     }
 
+    existingToast.style.transition = "none";
     existingToast.style.transform = `translateY(${delta}px)`;
     void existingToast.offsetHeight;
-    setTimeout(() => {
-      existingToast.style.removeProperty("transform");
-    }, 50);
+    requestAnimationFrame(() => {
+      existingToast.style.removeProperty("transition");
+      requestAnimationFrame(() => {
+        existingToast.style.removeProperty("transform");
+      });
+    });
   });
 
   requestAnimationFrame(() => {
@@ -400,8 +405,19 @@ function startRoleWheel(finalRole, runId) {
 function startRoleReveal(role, durationMs = 5_000) {
   revealRunId += 1;
   const runId = revealRunId;
-  clearTimeout(nightStepTimer);
-  roleRevealPauseUntil = performance.now() + durationMs + 2_000;
+  clearTimeout(roleRevealPauseTimer);
+  roleRevealPauseTimer = null;
+  roleRevealInProgress = true;
+  pendingNightStep = null;
+  roleRevealScreen.removeEventListener(
+    "animationend",
+    handleRoleRevealFadeOutComplete,
+  );
+  roleRevealScreen.addEventListener(
+    "animationend",
+    handleRoleRevealFadeOutComplete,
+    { once: true },
+  );
   const revealedRole = normalizeRole(role);
   currentRole = revealedRole;
   showCinematicScreen(roleRevealScreen);
@@ -414,6 +430,23 @@ function startRoleReveal(role, durationMs = 5_000) {
       roleRevealScreen.classList.add("fade-out");
     }
   }, durationMs - 500);
+}
+
+function handleRoleRevealFadeOutComplete(event) {
+  if (event.animationName !== "cinematic-fade-out") {
+    return;
+  }
+
+  roleRevealInProgress = false;
+  clearTimeout(roleRevealPauseTimer);
+  roleRevealPauseTimer = setTimeout(() => {
+    roleRevealPauseTimer = null;
+    if (pendingNightStep) {
+      const payload = pendingNightStep;
+      pendingNightStep = null;
+      startNightSequence(payload);
+    }
+  }, 2_000);
 }
 
 function createNightStep(step) {
@@ -469,6 +502,7 @@ function disableActionOptions() {
 }
 
 function emitNightAction(action, targetId, callback) {
+  disableActionOptions();
   socket.emit(
     "night_action",
     { code: currentRoomCode, action, targetId },
@@ -481,7 +515,6 @@ function emitNightAction(action, targetId, callback) {
 
       actionResult.classList.remove("action-error");
       actionResult.textContent = "";
-      disableActionOptions();
       callback?.(result, targetId);
     },
   );
@@ -820,11 +853,18 @@ socket.on("role_reveal", (payload) => {
 });
 
 socket.on("night_step", (payload) => {
-  clearTimeout(nightStepTimer);
-  const delayMs = Math.max(0, roleRevealPauseUntil - performance.now());
-  nightStepTimer = setTimeout(() => {
+  if (roleRevealInProgress || roleRevealPauseTimer) {
+    pendingNightStep = payload;
+    return;
+  }
+
+  if (pendingNightStep) {
+    const storedPayload = pendingNightStep;
+    pendingNightStep = null;
+    startNightSequence(storedPayload);
+  } else {
     startNightSequence(payload);
-  }, delayMs);
+  }
 });
 
 socket.on("night_status", (payload) => {

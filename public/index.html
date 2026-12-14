@@ -93,10 +93,14 @@
           }
 
           existingToast.style.transform = `translateY(${delta}px)`;
+          existingToast.style.transition = "none";
           void existingToast.offsetHeight;
-          setTimeout(() => {
-            existingToast.style.removeProperty("transform");
-          }, 50);
+          requestAnimationFrame(() => {
+            existingToast.style.removeProperty("transition");
+            requestAnimationFrame(() => {
+              existingToast.style.removeProperty("transform");
+            });
+          });
         });
 
         requestAnimationFrame(() => {
