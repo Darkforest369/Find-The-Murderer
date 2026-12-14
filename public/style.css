@@ -682,10 +682,12 @@ p {
   display: flex;
   position: relative;
   width: 100%;
-  overflow-x: hidden;
-  scroll-behavior: smooth;
-  justify-content: flex-start;
+  overflow: hidden;
+  white-space: nowrap;
+  flex-wrap: nowrap;
   align-items: center;
+  gap: 40px;
+  justify-content: flex-start;
   font-size: clamp(1.5rem, 5vw, 3rem);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);

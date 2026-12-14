@@ -311,6 +311,8 @@ function startRoleWheel(finalRole, runId) {
     ...roleNames,
     ...roleNames,
     ...roleNames,
+    ...roleNames,
+    ...roleNames,
   ];
   repeatedRoles.forEach((role) => {
     const item = document.createElement("span");
@@ -321,7 +323,7 @@ function startRoleWheel(finalRole, runId) {
   });
 
   const finalIndex =
-    roleNames.length * 2 + roleNames.indexOf(finalRole);
+    roleNames.length * 4 + roleNames.indexOf(finalRole);
   const targetElement = roleWheelTrack.children[finalIndex];
   targetElement.classList.add("selected");
 
@@ -331,24 +333,36 @@ function startRoleWheel(finalRole, runId) {
         return;
       }
 
-      targetElement.id = "target-role";
-      const target = document.getElementById('target-role');
-      if (target) {
-        target.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-          inline: 'center'
-        });
+      const targetCenter =
+        targetElement.offsetLeft + targetElement.offsetWidth / 2;
+      const finalScrollLeft =
+        targetCenter - roleWheel.clientWidth / 2;
+      const durationMs = 3_500;
+      const startTime = performance.now();
+
+      function animateWheel(now) {
+        if (runId !== revealRunId) {
+          return;
+        }
+
+        const elapsedMs = now - startTime;
+        const progress = Math.min(elapsedMs / durationMs, 1);
+        const easedProgress = 1 - Math.pow(1 - progress, 4);
+        roleWheel.scrollLeft = finalScrollLeft * easedProgress;
+
+        if (progress < 1) {
+          requestAnimationFrame(animateWheel);
+          return;
+        }
+
+        roleWheel.scrollLeft = finalScrollLeft;
+        updateRoleBanner(finalRole, true);
+        roleWheel.classList.add("wheel-finished");
       }
+
+      requestAnimationFrame(animateWheel);
     });
   });
-
-  setTimeout(() => {
-    if (runId === revealRunId) {
-      updateRoleBanner(finalRole, true);
-      roleWheel.classList.add("wheel-finished");
-    }
-  }, 3_000);
 }
 
 function startRoleReveal(role, durationMs = 5_000) {
