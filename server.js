@@ -335,6 +335,8 @@ function updateNightState(room) {
       !poisonedMurderer,
     resolved: false,
     actionTargetRoleId: null,
+    actionResult: null,
+    lineTyped: false,
     startedAt: Date.now(),
   };
 }
@@ -359,6 +361,15 @@ function advanceNightSequence(room) {
 
 function scheduleNightStep(room) {
   if (room.nightState?.resolved) {
+    if (room.nightState.lineTyped) {
+      scheduleNightActionAdvance(room);
+    } else {
+      clearNightStepTimer(room);
+      room.nightTimer = setTimeout(
+        () => markNightLineTyped(room),
+        1_500,
+      );
+    }
     return;
   }
 
@@ -381,15 +392,55 @@ function scheduleNightStep(room) {
     !poisonedMurderer;
 
   if (shouldWaitForAction) {
+    room.nightTimer = setTimeout(
+      () => markNightLineTyped(room),
+      1_500,
+    );
+    return;
+  }
+
+  room.nightTimer = setTimeout(
+    () => markNightLineTyped(room),
+    1_500,
+  );
+}
+
+function markNightLineTyped(room) {
+  if (!rooms.has(room.code) || room.state !== "NIGHT_PHASE") {
+    return;
+  }
+
+  clearNightStepTimer(room);
+  room.nightState.lineTyped = true;
+  const step = getCurrentNightStep(room);
+  if (!step) {
+    return;
+  }
+
+  const murderer = room.players.find(
+    (player) => player.role === "Murderer" && player.alive,
+  );
+  const poisonedMurderer =
+    step.role === "Murderer" && Boolean(murderer?.poisoned);
+  const activeAction =
+    step.kind === "action" &&
+    activeRoles(room).has(step.role) &&
+    !poisonedMurderer;
+
+  if (activeAction) {
+    if (room.nightState.resolved) {
+      scheduleNightActionAdvance(room);
+    }
     return;
   }
 
   const delayMs =
-    (roleIsMissing && step.kind === "action") || poisonedMurderer
+    (step.role && !activeRoles(room).has(step.role) &&
+      step.kind === "action") || poisonedMurderer
       ? 5_000 + Math.floor(Math.random() * 2_001)
-      : step.kind === "info" && step.role
-        ? 3_000
-        : 4_000;
+      : step.kind === "info" && !step.role
+        ? 4_000
+        : 3_000;
   room.nightTimer = setTimeout(
     () => advanceNightSequence(room),
     delayMs,
@@ -397,6 +448,10 @@ function scheduleNightStep(room) {
 }
 
 function scheduleNightActionAdvance(room) {
+  if (!room.nightState?.lineTyped) {
+    return;
+  }
+
   clearNightStepTimer(room);
   room.nightTimer = setTimeout(
     () => advanceNightSequence(room),
@@ -759,6 +814,25 @@ io.on("connection", (socket) => {
         room.state === "NIGHT_PHASE"
           ? buildNightStepPayload(room, player)
           : null,
+    });
+
+    socket.on("line_typed", (payload = {}, acknowledge = () => {}) => {
+      const code =
+        typeof payload.code === "string"
+          ? payload.code.trim().toUpperCase()
+          : "";
+      const room = getNightActionRoom(socket, code);
+      if (
+        !room ||
+        payload.stepIndex !== room.nightStepIndex ||
+        room.nightState?.lineTyped
+      ) {
+        acknowledge({ ok: false });
+        return;
+      }
+
+      markNightLineTyped(room);
+      acknowledge({ ok: true });
     });
   });
 

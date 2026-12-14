@@ -80,15 +80,19 @@
           const oldest = container.firstElementChild;
           oldest.classList.add("toast-pushed-out");
           oldest.style.transition = "none";
-          oldest.style.transform = "translateY(0)";
+          oldest.style.transform = `translateY(${step}px)`;
           void oldest.offsetHeight;
           requestAnimationFrame(() => {
             oldest.style.removeProperty("transition");
             requestAnimationFrame(() => {
-              oldest.style.transform = `translateY(${step}px)`;
+              oldest.style.transform = `translateY(${2 * step}px)`;
             });
           });
-          setTimeout(() => oldest.remove(), 350);
+          setTimeout(() => {
+            oldest.style.transition = "opacity 200ms ease-out";
+            oldest.style.opacity = "0";
+            setTimeout(() => oldest.remove(), 210);
+          }, 310);
         }
 
         container.append(toast);

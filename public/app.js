@@ -64,6 +64,8 @@ let roleRevealPauseTimer = null;
 let roleRevealScaleFallback = null;
 let pendingNightStep = null;
 let currentNightStepKey = "";
+let lastRenderedStepIndex = -1;
+let isTyping = false;
 
 function configureSetup() {
   if (setupMode === "join") {
@@ -149,15 +151,19 @@ function showToast(message, type = "success") {
     const oldest = toastContainer.firstElementChild;
     oldest.classList.add("toast-pushed-out");
     oldest.style.transition = "none";
-    oldest.style.transform = "translateY(0)";
+    oldest.style.transform = `translateY(${step}px)`;
     void oldest.offsetHeight;
     requestAnimationFrame(() => {
       oldest.style.removeProperty("transition");
       requestAnimationFrame(() => {
-        oldest.style.transform = `translateY(${step}px)`;
+        oldest.style.transform = `translateY(${2 * step}px)`;
       });
     });
-    setTimeout(() => oldest.remove(), 350);
+    setTimeout(() => {
+      oldest.style.transition = "opacity 200ms ease-out";
+      oldest.style.opacity = "0";
+      setTimeout(() => oldest.remove(), 210);
+    }, 310);
   }
 
   toastContainer.append(toast);
@@ -465,7 +471,7 @@ function handleRoleRevealScaleComplete(event) {
       pendingNightStep = null;
       startNightSequence(payload.payload, payload.immediate);
     }
-  }, 2_000);
+  }, 4_000);
 }
 
 function createNightStep(step) {
@@ -505,10 +511,10 @@ async function typeNightStep(step, runId, immediate = false) {
     return elements;
   }
 
-  await typeText(elements.prefix, step.prefix, 15, runId, "night");
+  await typeText(elements.prefix, step.prefix, 20, runId, "night");
   if (step.role) {
-    await typeText(elements.role, step.role, 15, runId, "night");
-    await typeText(elements.suffix, step.suffix, 15, runId, "night");
+    await typeText(elements.role, step.role, 20, runId, "night");
+    await typeText(elements.suffix, step.suffix, 20, runId, "night");
   }
 
   elements.paragraph.classList.add("step-complete");
@@ -730,6 +736,12 @@ async function renderNightStep(payload, runId, immediate = false) {
     return;
   }
 
+  isTyping = false;
+  socket.emit("line_typed", {
+    code: currentRoomCode,
+    stepIndex: payload.stepIndex,
+  });
+
   if (payload.canAct) {
     showActionPanel(payload.step.role, payload);
   } else if (
@@ -744,6 +756,11 @@ async function renderNightStep(payload, runId, immediate = false) {
 
 function startNightSequence(payload, immediate = false) {
   const stepKey = `${payload.round}:${payload.stepIndex}`;
+  if (stepKey === lastRenderedStepIndex) {
+    return;
+  }
+
+  lastRenderedStepIndex = stepKey;
   if (stepKey === currentNightStepKey) {
     return;
   }
@@ -759,6 +776,7 @@ function startNightSequence(payload, immediate = false) {
   showCinematicScreen(nightScreen);
   nightStepElement.replaceChildren();
   actionPanel.classList.add("hidden");
+  isTyping = true;
   renderNightStep(payload, runId, immediate);
 }
 
