@@ -800,7 +800,7 @@ p {
 
 .action-title {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
   font-family: "Cormorant Garamond", Georgia, serif;
   font-size: 1.5rem;
@@ -845,6 +845,7 @@ p {
 .neighbour-count {
   font-size: 1.5em;
   font-weight: 700;
+  line-height: inherit;
 }
 
 .neighbour-count-0 {

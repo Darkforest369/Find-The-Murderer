@@ -316,13 +316,15 @@ function startRoleWheel(finalRole, runId) {
     item.textContent = role;
     setRoleText(item, role);
     item.classList.add("role-wheel-item");
+    if (role === finalRole) {
+      item.classList.add("selected");
+    }
     roleWheelTrack.append(item);
   });
 
   const finalIndex =
     roleNames.length * 2 + roleNames.indexOf(finalRole);
   const finalItem = roleWheelTrack.children[finalIndex];
-  finalItem.classList.add("selected");
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -330,13 +332,38 @@ function startRoleWheel(finalRole, runId) {
         return;
       }
 
-      const target =
-        finalItem.offsetLeft -
-        (roleWheel.clientWidth - finalItem.offsetWidth) / 2;
-      roleWheelTrack.style.transition =
-        "transform 3s cubic-bezier(0.12, 0.72, 0.28, 1)";
-      roleWheelTrack.style.transform =
-        `translate3d(${-target}px, 0, 0)`;
+      const cycleWidth = roleWheelTrack.children[roleNames.length].offsetLeft;
+      const itemWidth = finalItem.offsetWidth;
+      const roleIndex = roleNames.indexOf(finalRole);
+      const roleOffset = roleWheelTrack.children[roleIndex].offsetLeft;
+      const centerOffset = (roleWheel.clientWidth - itemWidth) / 2;
+      const stopOffset =
+        -(cycleWidth + roleOffset - centerOffset);
+      const spinDurationMs = 3_000;
+      const speed = cycleWidth / 1_000;
+      const startTime = performance.now();
+      let currentOffset = 0;
+
+      function spin(now) {
+        if (runId !== revealRunId) {
+          return;
+        }
+
+        const elapsed = now - startTime;
+        if (elapsed < spinDurationMs) {
+          currentOffset = -(elapsed * speed) % cycleWidth;
+          roleWheelTrack.style.transform =
+            `translate3d(${currentOffset}px, 0, 0)`;
+          requestAnimationFrame(spin);
+          return;
+        }
+
+        roleWheelTrack.style.transition = "transform 180ms ease-out";
+        roleWheelTrack.style.transform =
+          `translate3d(${stopOffset}px, 0, 0)`;
+      }
+
+      requestAnimationFrame(spin);
     });
   });
 
@@ -350,7 +377,7 @@ function startRoleWheel(finalRole, runId) {
     if (runId === revealRunId) {
       roleWheel.classList.add("wheel-finished");
     }
-  }, 3_500);
+  }, 3_680);
 }
 
 function startRoleReveal(role, durationMs = 5_000) {
