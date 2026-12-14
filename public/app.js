@@ -554,7 +554,7 @@ function showInfoPanel(info) {
     const countElement = document.createElement("span");
     countElement.className = `neighbour-count neighbour-count-${count}`;
     countElement.textContent = String(count);
-    actionTitle.append("Evil neighbour detected: ", countElement);
+    actionTitle.append("Evil Neighbour Detected: ", countElement);
   } else if (info.role) {
     const prefix = info.value.slice(0, info.value.lastIndexOf(info.role));
     const role = document.createElement("span");
