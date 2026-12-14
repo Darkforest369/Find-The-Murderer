@@ -439,6 +439,14 @@ function renderPlayerActions(role, action, excludeSelf) {
                   "",
                   true,
                 )
+            : action === "protect"
+              ? () =>
+                  showActionConfirmation(
+                    `You protected ${player.name}`,
+                    "",
+                    false,
+                    true,
+                  )
             : undefined;
       emitNightAction(action, player.playerId, callback);
     });
@@ -540,13 +548,22 @@ function hideActionConfirmation() {
   actionConfirmation.replaceChildren();
 }
 
-function showActionConfirmation(text, result = "", isEvil = false) {
+function showActionConfirmation(
+  text,
+  result = "",
+  isEvil = false,
+  isProtected = false,
+) {
   actionPanel.classList.add("confirmation-active");
   actionConfirmation.classList.remove("hidden");
   actionConfirmation.replaceChildren();
   actionConfirmation.classList.toggle(
     "confirmation-evil",
     isEvil,
+  );
+  actionConfirmation.classList.toggle(
+    "confirmation-protected",
+    isProtected,
   );
 
   if (!result) {
@@ -556,14 +573,16 @@ function showActionConfirmation(text, result = "", isEvil = false) {
 
   const resultIndex = text.lastIndexOf(result);
   const prefix = text.slice(0, resultIndex);
+  const resultContainer = document.createElement("span");
   const resultElement = document.createElement("span");
   resultElement.className =
     result.toUpperCase() === "POSITIVE"
-      ? "confirmation-positive"
-      : "confirmation-negative";
+      ? "result-positive"
+      : "result-negative";
   resultElement.textContent =
     result.toUpperCase() === "POSITIVE" ? "Positive" : "Negative";
-  actionConfirmation.append(prefix, resultElement);
+  resultContainer.append(prefix, resultElement);
+  actionConfirmation.append(resultContainer);
 }
 
 async function renderNightStep(payload, runId) {

@@ -325,19 +325,21 @@ function scheduleNightStep(room) {
   const murderer = room.players.find(
     (player) => player.role === "Murderer" && player.alive,
   );
+  const roleIsMissing =
+    step.role && !activeRoles(room).has(step.role);
+  const poisonedMurderer =
+    step.role === "Murderer" && Boolean(murderer?.poisoned);
   const shouldWaitForAction =
     step.kind === "action" &&
     activeRoles(room).has(step.role) &&
-    !(step.role === "Murderer" && murderer?.poisoned);
+    !poisonedMurderer;
 
   if (!shouldWaitForAction) {
-    const roleIsMissing =
-      step.role && !activeRoles(room).has(step.role);
     const delayMs =
-      roleIsMissing
-        ? 3_000 + Math.floor(Math.random() * 2_001)
+      (roleIsMissing && step.kind === "action") || poisonedMurderer
+        ? 5_000 + Math.floor(Math.random() * 2_001)
         : step.kind === "info" && step.role
-          ? 2_000
+          ? 3_000
           : 4_000;
     room.nightStepTimer = setTimeout(
       () => advanceNightSequence(room),
@@ -350,7 +352,7 @@ function scheduleNightActionAdvance(room) {
   clearNightStepTimer(room);
   room.nightStepTimer = setTimeout(
     () => advanceNightSequence(room),
-    2_000,
+    3_000,
   );
 }
 
@@ -906,7 +908,7 @@ io.on("connection", (socket) => {
 
       room.nightActions.guardianTargetId = target.playerId;
       acknowledge({ ok: true, result: "Protection selected." });
-      advanceNightSequence(room);
+      scheduleNightActionAdvance(room);
       return;
     }
 

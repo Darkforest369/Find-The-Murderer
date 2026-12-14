@@ -770,7 +770,12 @@ p {
 }
 
 .action-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.5rem;
+  text-align: center;
 }
 
 .action-confirmation {
@@ -783,7 +788,7 @@ p {
   padding: 20px;
   color: #fff;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: clamp(1.1rem, 4vw, 1.8rem);
+  font-size: 1.5rem;
   font-weight: 700;
   text-align: center;
   text-shadow:
@@ -798,6 +803,14 @@ p {
     0 0 4px #ff1a1a,
     0 0 10px #ff1a1a,
     0 0 18px #ff1a1a;
+}
+
+.action-confirmation.confirmation-protected {
+  color: #27ae60;
+  text-shadow:
+    0 0 4px #27ae60,
+    0 0 10px rgba(39, 174, 96, 0.72),
+    0 0 18px rgba(39, 174, 96, 0.55);
 }
 
 .neighbour-count {
@@ -819,13 +832,13 @@ p {
   text-shadow: 0 0 8px rgba(139, 0, 0, 0.65);
 }
 
-.confirmation-positive,
-.confirmation-negative {
+.result-positive,
+.result-negative {
   font-family: "Cormorant Garamond", Georgia, serif;
   font-weight: 700;
 }
 
-.confirmation-positive {
+.result-positive {
   color: #ff4d4d;
   text-shadow:
     0 0 4px #ff0000,
@@ -833,7 +846,7 @@ p {
     0 0 18px #ff0000;
 }
 
-.confirmation-negative {
+.result-negative {
   color: #4dff88;
   text-shadow:
     0 0 4px #00d94f,
