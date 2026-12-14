@@ -304,6 +304,7 @@ function startRoleWheel(finalRole, runId) {
   roleWheelTrack.replaceChildren();
   roleWheelTrack.style.transition = "none";
   roleWheelTrack.style.transform = "translate3d(0, 0, 0)";
+  roleWheel.classList.remove("wheel-finished");
 
   const repeatedRoles = [
     ...roleNames,
@@ -321,6 +322,7 @@ function startRoleWheel(finalRole, runId) {
   const finalIndex =
     roleNames.length * 2 + roleNames.indexOf(finalRole);
   const finalItem = roleWheelTrack.children[finalIndex];
+  finalItem.classList.add("selected");
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -343,6 +345,12 @@ function startRoleWheel(finalRole, runId) {
       updateRoleBanner(finalRole, true);
     }
   }, 3_000);
+
+  setTimeout(() => {
+    if (runId === revealRunId) {
+      roleWheel.classList.add("wheel-finished");
+    }
+  }, 3_500);
 }
 
 function startRoleReveal(role, durationMs = 5_000) {
