@@ -267,6 +267,24 @@ function setRoleText(element, role) {
   element.className = `role-text role-${role.toLowerCase()}`;
 }
 
+function normalizeRole(role) {
+  return roleNames.includes(role) ? role : "Villager";
+}
+
+function updateRoleBanner(role, revealed) {
+  if (!revealed) {
+    sidebarRole.classList.add("hidden");
+    sidebarRole.textContent = "";
+    return;
+  }
+
+  const resolvedRole = normalizeRole(role);
+  setRoleText(sidebarRole, resolvedRole);
+  sidebarRole.classList.add("sidebar-role");
+  sidebarRole.textContent = resolvedRole;
+  sidebarRole.classList.remove("hidden");
+}
+
 async function typeText(element, text, delayMs, runId, runType) {
   element.textContent = "";
   for (let index = 0; index < text.length; index += 1) {
@@ -322,9 +340,7 @@ function startRoleWheel(finalRole, runId) {
 
   setTimeout(() => {
     if (runId === revealRunId) {
-      setRoleText(sidebarRole, finalRole);
-      sidebarRole.textContent = finalRole;
-      sidebarRole.classList.remove("hidden");
+      updateRoleBanner(finalRole, true);
     }
   }, 3_000);
 }
@@ -332,12 +348,12 @@ function startRoleWheel(finalRole, runId) {
 function startRoleReveal(role, durationMs = 5_000) {
   revealRunId += 1;
   const runId = revealRunId;
-  currentRole = role;
+  const revealedRole = normalizeRole(role);
+  currentRole = revealedRole;
   showCinematicScreen(roleRevealScreen);
   roleRevealPrefix.textContent = "You are the";
-  sidebarRole.classList.add("hidden");
-  sidebarRole.textContent = "";
-  startRoleWheel(role, runId);
+  updateRoleBanner(null, false);
+  startRoleWheel(revealedRole, runId);
 
   setTimeout(() => {
     if (runId === revealRunId) {
@@ -624,7 +640,8 @@ function startNightSequence(payload) {
 
   nightRunId += 1;
   const runId = nightRunId;
-  currentRole = payload.role;
+  currentRole = normalizeRole(payload.role);
+  updateRoleBanner(currentRole, true);
   currentPoisoned = payload.poisoned;
   currentNightPlayers = payload.alivePlayers;
   clearNightOverlays();
@@ -745,7 +762,7 @@ socket.on("room_update", (room) => {
 });
 
 socket.on("role_reveal", (payload) => {
-  startRoleReveal(payload.role, payload.revealDurationMs);
+  startRoleReveal(payload?.role, payload?.revealDurationMs);
 });
 
 socket.on("night_step", (payload) => {
