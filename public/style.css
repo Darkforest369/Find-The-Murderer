@@ -683,7 +683,7 @@ p {
   position: relative;
   width: 100%;
   overflow: hidden;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   font-size: clamp(1.5rem, 5vw, 3rem);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
@@ -696,6 +696,7 @@ p {
   width: max-content;
   flex: 0 0 max-content;
   align-items: center;
+  transition: transform 3s cubic-bezier(0.15, 0.85, 0.3, 1);
   will-change: transform;
 }
 

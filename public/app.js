@@ -303,10 +303,12 @@ async function typeText(element, text, delayMs, runId, runType) {
 function startRoleWheel(finalRole, runId) {
   roleWheelTrack.replaceChildren();
   roleWheelTrack.style.transition = "none";
-  roleWheelTrack.style.transform = "translate3d(0, 0, 0)";
+  roleWheelTrack.style.transform = "translateX(0px)";
   roleWheel.classList.remove("wheel-finished");
 
   const repeatedRoles = [
+    ...roleNames,
+    ...roleNames,
     ...roleNames,
     ...roleNames,
     ...roleNames,
@@ -324,7 +326,7 @@ function startRoleWheel(finalRole, runId) {
 
   const finalIndex =
     roleNames.length * 2 + roleNames.indexOf(finalRole);
-  const finalItem = roleWheelTrack.children[finalIndex];
+  const targetElement = roleWheelTrack.children[finalIndex];
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -332,38 +334,15 @@ function startRoleWheel(finalRole, runId) {
         return;
       }
 
-      const cycleWidth = roleWheelTrack.children[roleNames.length].offsetLeft;
-      const itemWidth = finalItem.offsetWidth;
-      const roleIndex = roleNames.indexOf(finalRole);
-      const roleOffset = roleWheelTrack.children[roleIndex].offsetLeft;
-      const centerOffset = (roleWheel.clientWidth - itemWidth) / 2;
-      const stopOffset =
-        -(cycleWidth + roleOffset - centerOffset);
-      const spinDurationMs = 3_000;
-      const speed = cycleWidth / 1_000;
-      const startTime = performance.now();
-      let currentOffset = 0;
+      const targetOffset =
+        targetElement.offsetLeft + targetElement.offsetWidth / 2;
+      const viewportCenter = window.innerWidth / 2;
+      const finalTranslate = viewportCenter - targetOffset;
 
-      function spin(now) {
-        if (runId !== revealRunId) {
-          return;
-        }
-
-        const elapsed = now - startTime;
-        if (elapsed < spinDurationMs) {
-          currentOffset = -(elapsed * speed) % cycleWidth;
-          roleWheelTrack.style.transform =
-            `translate3d(${currentOffset}px, 0, 0)`;
-          requestAnimationFrame(spin);
-          return;
-        }
-
-        roleWheelTrack.style.transition = "transform 180ms ease-out";
-        roleWheelTrack.style.transform =
-          `translate3d(${stopOffset}px, 0, 0)`;
-      }
-
-      requestAnimationFrame(spin);
+      roleWheelTrack.style.removeProperty("transition");
+      void roleWheelTrack.offsetWidth;
+      roleWheelTrack.style.transform =
+        `translateX(${finalTranslate}px)`;
     });
   });
 
