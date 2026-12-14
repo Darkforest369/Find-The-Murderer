@@ -74,13 +74,16 @@
 
         if (container.childElementCount >= 2) {
           const oldest = container.firstElementChild;
-          oldest.classList.add("toast-leaving");
-          setTimeout(() => oldest.remove(), 300);
+          oldest.classList.add("toast-pushed-out");
+          setTimeout(() => oldest.remove(), 350);
         }
 
         container.append(toast);
         previousPositions.forEach(({ toast: existingToast, top }) => {
-          if (existingToast.classList.contains("toast-leaving")) {
+          if (
+            existingToast.classList.contains("toast-leaving") ||
+            existingToast.classList.contains("toast-pushed-out")
+          ) {
             return;
           }
 
@@ -91,14 +94,17 @@
 
           existingToast.style.transform = `translateY(${delta}px)`;
           void existingToast.offsetHeight;
-          requestAnimationFrame(() => {
+          setTimeout(() => {
             existingToast.style.removeProperty("transform");
-          });
+          }, 50);
         });
 
-        requestAnimationFrame(() => toast.classList.add("toast-visible"));
+        requestAnimationFrame(() => {
+          toast.classList.add("toast-visible", "toast-entering");
+          setTimeout(() => toast.classList.remove("toast-entering"), 350);
+        });
         setTimeout(() => {
-          toast.classList.remove("toast-visible");
+          toast.classList.remove("toast-visible", "toast-entering");
           toast.classList.add("toast-leaving");
           setTimeout(() => toast.remove(), 300);
         }, 3000);

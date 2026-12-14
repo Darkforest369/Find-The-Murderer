@@ -59,6 +59,8 @@ let currentPoisoned = false;
 let currentNightPlayers = [];
 let revealRunId = 0;
 let nightRunId = 0;
+let roleRevealPauseUntil = 0;
+let nightStepTimer = null;
 let currentNightStepKey = "";
 
 function configureSetup() {
@@ -139,13 +141,16 @@ function showToast(message, type = "success") {
 
   if (toastContainer.childElementCount >= 2) {
     const oldest = toastContainer.firstElementChild;
-    oldest.classList.add("toast-leaving");
-    setTimeout(() => oldest.remove(), 300);
+    oldest.classList.add("toast-pushed-out");
+    setTimeout(() => oldest.remove(), 350);
   }
 
   toastContainer.append(toast);
   previousPositions.forEach(({ toast: existingToast, top }) => {
-    if (existingToast.classList.contains("toast-leaving")) {
+    if (
+      existingToast.classList.contains("toast-leaving") ||
+      existingToast.classList.contains("toast-pushed-out")
+    ) {
       return;
     }
 
@@ -156,14 +161,17 @@ function showToast(message, type = "success") {
 
     existingToast.style.transform = `translateY(${delta}px)`;
     void existingToast.offsetHeight;
-    requestAnimationFrame(() => {
+    setTimeout(() => {
       existingToast.style.removeProperty("transform");
-    });
+    }, 50);
   });
 
-  requestAnimationFrame(() => toast.classList.add("toast-visible"));
+  requestAnimationFrame(() => {
+    toast.classList.add("toast-visible", "toast-entering");
+    setTimeout(() => toast.classList.remove("toast-entering"), 350);
+  });
   setTimeout(() => {
-    toast.classList.remove("toast-visible");
+    toast.classList.remove("toast-visible", "toast-entering");
     toast.classList.add("toast-leaving");
     setTimeout(() => toast.remove(), 300);
   }, 3000);
@@ -392,6 +400,8 @@ function startRoleWheel(finalRole, runId) {
 function startRoleReveal(role, durationMs = 5_000) {
   revealRunId += 1;
   const runId = revealRunId;
+  clearTimeout(nightStepTimer);
+  roleRevealPauseUntil = performance.now() + durationMs + 2_000;
   const revealedRole = normalizeRole(role);
   currentRole = revealedRole;
   showCinematicScreen(roleRevealScreen);
@@ -810,7 +820,11 @@ socket.on("role_reveal", (payload) => {
 });
 
 socket.on("night_step", (payload) => {
-  startNightSequence(payload);
+  clearTimeout(nightStepTimer);
+  const delayMs = Math.max(0, roleRevealPauseUntil - performance.now());
+  nightStepTimer = setTimeout(() => {
+    startNightSequence(payload);
+  }, delayMs);
 });
 
 socket.on("night_status", (payload) => {
