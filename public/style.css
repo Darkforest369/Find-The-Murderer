@@ -274,21 +274,35 @@ p {
   border-radius: 12px;
   padding: 13px 15px;
   opacity: 0;
-  transform: translateY(-18px);
+  transform: translateY(-120%);
   transition:
-    opacity 260ms ease,
-    transform 260ms ease;
+    opacity 300ms ease,
+    transform 300ms ease;
   backdrop-filter: blur(12px);
 }
 
 .toast-visible {
   opacity: 1;
   transform: translateY(0);
+  animation: toastSlideDown 350ms ease-out;
 }
 
 .toast-leaving {
   opacity: 0;
-  transform: translateY(-12px);
+  transform: translateY(-120%);
+  animation: none;
+}
+
+@keyframes toastSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-120%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .toast-success {
@@ -971,9 +985,61 @@ p {
 }
 
 @media (max-width: 650px) {
+  html,
+  body {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  .game-panel,
+  .game-layout,
+  .game-main,
+  .cinematic-screen,
+  .night-screen,
+  .night-step,
+  .action-panel {
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    box-sizing: border-box;
+    text-align: center;
+  }
+
+  .night-step {
+    margin-left: 0;
+    padding-left: 0;
+    padding-right: 0;
+    transform: none;
+  }
+
+  .action-panel {
+    width: calc(100% - 24px);
+    max-width: 420px;
+    margin: 0 auto;
+    transform: none;
+  }
+
+  .cinematic-screen {
+    padding: 0;
+  }
+
   .landing-page,
   .play-page {
     padding: 20px;
+  }
+
+  html,
+  body,
+  body.play-page {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
   }
 
   .title-lockup {

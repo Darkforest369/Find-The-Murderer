@@ -130,18 +130,42 @@ function showToast(message, type = "success") {
 
   toast.append(icon, text);
 
+  const previousPositions = Array.from(toastContainer.children).map(
+    (existingToast) => ({
+      toast: existingToast,
+      top: existingToast.getBoundingClientRect().top,
+    }),
+  );
+
   if (toastContainer.childElementCount >= 2) {
     const oldest = toastContainer.firstElementChild;
     oldest.classList.add("toast-leaving");
-    setTimeout(() => oldest.remove(), 260);
+    setTimeout(() => oldest.remove(), 300);
   }
 
   toastContainer.append(toast);
+  previousPositions.forEach(({ toast: existingToast, top }) => {
+    if (existingToast.classList.contains("toast-leaving")) {
+      return;
+    }
+
+    const delta = top - existingToast.getBoundingClientRect().top;
+    if (delta === 0) {
+      return;
+    }
+
+    existingToast.style.transform = `translateY(${delta}px)`;
+    void existingToast.offsetHeight;
+    requestAnimationFrame(() => {
+      existingToast.style.removeProperty("transform");
+    });
+  });
+
   requestAnimationFrame(() => toast.classList.add("toast-visible"));
   setTimeout(() => {
     toast.classList.remove("toast-visible");
     toast.classList.add("toast-leaving");
-    setTimeout(() => toast.remove(), 260);
+    setTimeout(() => toast.remove(), 300);
   }, 3000);
 }
 
