@@ -83,9 +83,9 @@
               return;
             }
             fadeStarted = true;
-            oldest.style.transition = "opacity 200ms ease-out";
+            oldest.style.transition = "opacity 100ms ease-out";
             oldest.style.opacity = "0";
-            setTimeout(() => oldest.remove(), 210);
+            setTimeout(() => oldest.remove(), 110);
           };
           const fallback = setTimeout(startFade, 320);
           oldest.addEventListener(

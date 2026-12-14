@@ -68,6 +68,7 @@ let pendingNightStep = null;
 let currentNightStepKey = "";
 let lastRenderedStepIndex = -1;
 let isTyping = false;
+let currentTypingLineId = null;
 
 function configureSetup() {
   if (setupMode === "join") {
@@ -156,9 +157,9 @@ function showToast(message, type = "success") {
         return;
       }
       fadeStarted = true;
-      oldest.style.transition = "opacity 200ms ease-out";
+      oldest.style.transition = "opacity 100ms ease-out";
       oldest.style.opacity = "0";
-      setTimeout(() => oldest.remove(), 210);
+      setTimeout(() => oldest.remove(), 110);
     };
     const fallback = setTimeout(startFade, 320);
     oldest.addEventListener(
@@ -527,7 +528,12 @@ function createNightStep(step) {
   return { paragraph, prefix };
 }
 
-async function typeNightStep(step, runId, immediate = false) {
+async function typeNightStep(
+  step,
+  runId,
+  immediate = false,
+  lineId = null,
+) {
   const elements = createNightStep(step);
   nightStepElement.replaceChildren(elements.paragraph);
 
@@ -541,6 +547,7 @@ async function typeNightStep(step, runId, immediate = false) {
     return elements;
   }
 
+  currentTypingLineId = lineId;
   await typeText(elements.prefix, step.prefix, 20, runId, "night");
   if (step.role) {
     await typeText(elements.role, step.role, 20, runId, "night");
@@ -760,7 +767,12 @@ async function renderNightStep(payload, runId, immediate = false) {
 
   actionPanel.classList.add("hidden");
   hideActionConfirmation();
-  await typeNightStep(payload.step, runId, immediate);
+  await typeNightStep(
+    payload.step,
+    runId,
+    immediate,
+    `${payload.round}:${payload.stepIndex}`,
+  );
 
   if (runId !== nightRunId) {
     return;
@@ -786,11 +798,15 @@ async function renderNightStep(payload, runId, immediate = false) {
 
 function startNightSequence(payload, immediate = false) {
   const stepKey = `${payload.round}:${payload.stepIndex}`;
-  if (stepKey === lastRenderedStepIndex) {
+  if (
+    stepKey === lastRenderedStepIndex ||
+    (stepKey === currentTypingLineId && isTyping)
+  ) {
     return;
   }
 
   lastRenderedStepIndex = stepKey;
+  currentTypingLineId = stepKey;
   if (stepKey === currentNightStepKey) {
     return;
   }
