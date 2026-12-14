@@ -61,6 +61,7 @@ let revealRunId = 0;
 let nightRunId = 0;
 let roleRevealInProgress = false;
 let roleRevealPauseTimer = null;
+let roleRevealScaleFallback = null;
 let pendingNightStep = null;
 let currentNightStepKey = "";
 
@@ -133,6 +134,10 @@ function showToast(message, type = "success") {
 
   toast.append(icon, text);
 
+  const firstToast = toastContainer.firstElementChild;
+  const gapPx =
+    Number.parseFloat(getComputedStyle(toastContainer).gap) || 10;
+  const step = firstToast ? firstToast.offsetHeight + gapPx : 0;
   const previousPositions = Array.from(toastContainer.children).map(
     (existingToast) => ({
       toast: existingToast,
@@ -143,6 +148,15 @@ function showToast(message, type = "success") {
   if (toastContainer.childElementCount >= 2) {
     const oldest = toastContainer.firstElementChild;
     oldest.classList.add("toast-pushed-out");
+    oldest.style.transition = "none";
+    oldest.style.transform = "translateY(0)";
+    void oldest.offsetHeight;
+    requestAnimationFrame(() => {
+      oldest.style.removeProperty("transition");
+      requestAnimationFrame(() => {
+        oldest.style.transform = `translateY(${step}px)`;
+      });
+    });
     setTimeout(() => oldest.remove(), 350);
   }
 
@@ -394,6 +408,16 @@ function startRoleWheel(finalRole, runId) {
 
         roleWheel.scrollLeft = finalScrollLeft;
         updateRoleBanner(finalRole, true);
+        targetElement.addEventListener(
+          "transitionend",
+          handleRoleRevealScaleComplete,
+          { once: true },
+        );
+        clearTimeout(roleRevealScaleFallback);
+        roleRevealScaleFallback = setTimeout(
+          handleRoleRevealScaleComplete,
+          850,
+        );
         roleWheel.classList.add("wheel-finished");
       }
 
@@ -407,17 +431,10 @@ function startRoleReveal(role, durationMs = 5_000) {
   const runId = revealRunId;
   clearTimeout(roleRevealPauseTimer);
   roleRevealPauseTimer = null;
+  clearTimeout(roleRevealScaleFallback);
+  roleRevealScaleFallback = null;
   roleRevealInProgress = true;
   pendingNightStep = null;
-  roleRevealScreen.removeEventListener(
-    "animationend",
-    handleRoleRevealFadeOutComplete,
-  );
-  roleRevealScreen.addEventListener(
-    "animationend",
-    handleRoleRevealFadeOutComplete,
-    { once: true },
-  );
   const revealedRole = normalizeRole(role);
   currentRole = revealedRole;
   showCinematicScreen(roleRevealScreen);
@@ -432,11 +449,13 @@ function startRoleReveal(role, durationMs = 5_000) {
   }, durationMs - 500);
 }
 
-function handleRoleRevealFadeOutComplete(event) {
-  if (event.animationName !== "cinematic-fade-out") {
+function handleRoleRevealScaleComplete(event) {
+  if (event && event.propertyName !== "transform") {
     return;
   }
 
+  clearTimeout(roleRevealScaleFallback);
+  roleRevealScaleFallback = null;
   roleRevealInProgress = false;
   clearTimeout(roleRevealPauseTimer);
   roleRevealPauseTimer = setTimeout(() => {
@@ -444,7 +463,7 @@ function handleRoleRevealFadeOutComplete(event) {
     if (pendingNightStep) {
       const payload = pendingNightStep;
       pendingNightStep = null;
-      startNightSequence(payload);
+      startNightSequence(payload.payload, payload.immediate);
     }
   }, 2_000);
 }
@@ -472,9 +491,19 @@ function createNightStep(step) {
   return { paragraph, prefix };
 }
 
-async function typeNightStep(step, runId) {
+async function typeNightStep(step, runId, immediate = false) {
   const elements = createNightStep(step);
   nightStepElement.replaceChildren(elements.paragraph);
+
+  if (immediate) {
+    elements.prefix.textContent = step.prefix;
+    if (step.role) {
+      elements.role.textContent = step.role;
+      elements.suffix.textContent = step.suffix;
+    }
+    elements.paragraph.classList.add("step-complete");
+    return elements;
+  }
 
   await typeText(elements.prefix, step.prefix, 15, runId, "night");
   if (step.role) {
@@ -688,23 +717,18 @@ function showActionConfirmation(
   actionConfirmation.append(resultContainer);
 }
 
-async function renderNightStep(payload, runId) {
+async function renderNightStep(payload, runId, immediate = false) {
   if (runId !== nightRunId) {
     return;
   }
 
   actionPanel.classList.add("hidden");
   hideActionConfirmation();
-  await typeNightStep(payload.step, runId);
+  await typeNightStep(payload.step, runId, immediate);
 
   if (runId !== nightRunId) {
     return;
   }
-
-  socket.emit("night_step_complete", {
-    code: currentRoomCode,
-    stepIndex: payload.stepIndex,
-  });
 
   if (payload.canAct) {
     showActionPanel(payload.step.role, payload);
@@ -718,7 +742,7 @@ async function renderNightStep(payload, runId) {
   }
 }
 
-function startNightSequence(payload) {
+function startNightSequence(payload, immediate = false) {
   const stepKey = `${payload.round}:${payload.stepIndex}`;
   if (stepKey === currentNightStepKey) {
     return;
@@ -735,7 +759,7 @@ function startNightSequence(payload) {
   showCinematicScreen(nightScreen);
   nightStepElement.replaceChildren();
   actionPanel.classList.add("hidden");
-  renderNightStep(payload, runId);
+  renderNightStep(payload, runId, immediate);
 }
 
 function showPrivateChatStarting() {
@@ -840,7 +864,10 @@ socket.on("room_update", (room) => {
         { code: room.code },
         (result) => {
           if (result?.ok && result.nightStep) {
-            startNightSequence(result.nightStep);
+            startNightSequence(
+              result.nightStep,
+              result.nightState?.elapsedMs > 0,
+            );
           }
         },
       );
@@ -852,18 +879,24 @@ socket.on("role_reveal", (payload) => {
   startRoleReveal(payload?.role, payload?.revealDurationMs);
 });
 
-socket.on("night_step", (payload) => {
+socket.on("night_state", (payload) => {
   if (roleRevealInProgress || roleRevealPauseTimer) {
-    pendingNightStep = payload;
+    pendingNightStep = {
+      payload: payload?.nightStep,
+      immediate: payload?.nightState?.elapsedMs > 0,
+    };
     return;
   }
 
   if (pendingNightStep) {
     const storedPayload = pendingNightStep;
     pendingNightStep = null;
-    startNightSequence(storedPayload);
+    startNightSequence(storedPayload.payload, storedPayload.immediate);
   } else {
-    startNightSequence(payload);
+    startNightSequence(
+      payload?.nightStep,
+      payload?.nightState?.elapsedMs > 0,
+    );
   }
 });
 

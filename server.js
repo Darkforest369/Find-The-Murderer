@@ -109,7 +109,11 @@ function emitRoomUpdate(room) {
 }
 
 function activeRoles(room) {
-  return new Set(room.players.map((player) => player.role));
+  return new Set(
+    room.players
+      .filter((player) => !player.isDisconnected)
+      .map((player) => player.role),
+  );
 }
 
 function buildNightSequence(room) {
@@ -280,11 +284,20 @@ function emitNightStepToPlayer(room, player) {
   const payload = buildNightStepPayload(room, player);
   const targetSocket = io.sockets.sockets.get(player.socketId);
   if (payload && targetSocket?.id === player.socketId) {
-    targetSocket.emit("night_step", payload);
+    const elapsedMs = room.nightState?.startedAt
+      ? Date.now() - room.nightState.startedAt
+      : 0;
+    targetSocket.emit("night_state", {
+      nightState: {
+        ...room.nightState,
+        elapsedMs,
+      },
+      nightStep: payload,
+    });
   }
 }
 
-function emitNightStep(room) {
+function emitNightState(room) {
   room.players.forEach((player) => {
     if (!player.isDisconnected) {
       emitNightStepToPlayer(room, player);
@@ -293,10 +306,37 @@ function emitNightStep(room) {
 }
 
 function clearNightStepTimer(room) {
-  if (room.nightStepTimer) {
-    clearTimeout(room.nightStepTimer);
-    room.nightStepTimer = null;
+  if (room.nightTimer) {
+    clearTimeout(room.nightTimer);
+    room.nightTimer = null;
   }
+}
+
+function updateNightState(room) {
+  const step = getCurrentNightStep(room);
+  if (!step) {
+    room.nightState = null;
+    return;
+  }
+
+  const murderer = room.players.find(
+    (player) => player.role === "Murderer" && player.alive,
+  );
+  const poisonedMurderer =
+    step.role === "Murderer" && Boolean(murderer?.poisoned);
+  room.nightState = {
+    stepIndex: room.nightStepIndex,
+    totalSteps: room.nightSequence.length,
+    currentLine: step,
+    role: step.role,
+    requiresAction:
+      step.kind === "action" &&
+      activeRoles(room).has(step.role) &&
+      !poisonedMurderer,
+    resolved: false,
+    actionTargetRoleId: null,
+    startedAt: Date.now(),
+  };
 }
 
 function advanceNightSequence(room) {
@@ -312,10 +352,17 @@ function advanceNightSequence(room) {
     return;
   }
 
-  emitNightStep(room);
+  updateNightState(room);
+  emitNightState(room);
+  scheduleNightStep(room);
 }
 
 function scheduleNightStep(room) {
+  if (room.nightState?.resolved) {
+    return;
+  }
+
+  clearNightStepTimer(room);
   const step = getCurrentNightStep(room);
   if (!step) {
     return;
@@ -337,14 +384,13 @@ function scheduleNightStep(room) {
     return;
   }
 
-  clearNightStepTimer(room);
   const delayMs =
     (roleIsMissing && step.kind === "action") || poisonedMurderer
       ? 5_000 + Math.floor(Math.random() * 2_001)
       : step.kind === "info" && step.role
         ? 3_000
         : 4_000;
-  room.nightStepTimer = setTimeout(
+  room.nightTimer = setTimeout(
     () => advanceNightSequence(room),
     delayMs,
   );
@@ -352,7 +398,7 @@ function scheduleNightStep(room) {
 
 function scheduleNightActionAdvance(room) {
   clearNightStepTimer(room);
-  room.nightStepTimer = setTimeout(
+  room.nightTimer = setTimeout(
     () => advanceNightSequence(room),
     3_000,
   );
@@ -376,7 +422,9 @@ function startNight(room) {
   room.roleRevealTimer = null;
 
   emitRoomUpdate(room);
-  emitNightStep(room);
+  updateNightState(room);
+  emitNightState(room);
+  scheduleNightStep(room);
 }
 
 function endNight(room) {
@@ -674,6 +722,7 @@ io.on("connection", (socket) => {
       });
     } else if (room.state === "NIGHT_PHASE") {
       emitNightStepToPlayer(room, player);
+      scheduleNightStep(room);
     } else if (room.state === "PRIVATE_CHAT_STARTING") {
       io.to(socket.id).emit("night_end", {
         state: room.state,
@@ -700,36 +749,17 @@ io.on("connection", (socket) => {
     acknowledge({
       ok: true,
       room: roomSnapshot(room),
+      nightState: room.nightState
+        ? {
+            ...room.nightState,
+            elapsedMs: Date.now() - room.nightState.startedAt,
+          }
+        : null,
       nightStep:
         room.state === "NIGHT_PHASE"
           ? buildNightStepPayload(room, player)
           : null,
     });
-  });
-
-  socket.on("night_step_complete", (payload = {}, acknowledge = () => {}) => {
-    const code =
-      typeof payload.code === "string"
-        ? payload.code.trim().toUpperCase()
-        : "";
-    const room = getNightActionRoom(socket, code);
-    const player = room
-      ? getRoomPlayerBySocket(room, socket.id)
-      : null;
-    const step = room ? getCurrentNightStep(room) : null;
-
-    if (
-      !room ||
-      !player ||
-      !step ||
-      payload.stepIndex !== room.nightStepIndex
-    ) {
-      acknowledge({ ok: false });
-      return;
-    }
-
-    scheduleNightStep(room);
-    acknowledge({ ok: true });
   });
 
   socket.on("leaveRoom", (payload = {}, acknowledge = () => {}) => {
@@ -845,6 +875,14 @@ io.on("connection", (socket) => {
       return;
     }
 
+    if (room.nightState?.resolved) {
+      acknowledge({
+        ok: true,
+        result: room.nightState.actionResult,
+      });
+      return;
+    }
+
     if (action === "poison" && player.role === "Poisoner") {
       if (
         room.nightActions.poisonTargetId ||
@@ -859,6 +897,10 @@ io.on("connection", (socket) => {
 
       room.nightActions.poisonTargetId = target.playerId;
       target.poisoned = true;
+      room.nightState.resolved = true;
+      room.nightState.actionTargetRoleId = target.playerId;
+      room.nightState.actionResult = "Poison selected.";
+      emitNightState(room);
       acknowledge({ ok: true, result: "Poison selected." });
 
       if (target.role === "Murderer") {
@@ -891,6 +933,10 @@ io.on("connection", (socket) => {
       }
 
       room.nightActions.murderTargetId = target.playerId;
+      room.nightState.resolved = true;
+      room.nightState.actionTargetRoleId = target.playerId;
+      room.nightState.actionResult = "Kill selected.";
+      emitNightState(room);
       acknowledge({ ok: true, result: "Kill selected." });
       scheduleNightActionAdvance(room);
       return;
@@ -909,6 +955,10 @@ io.on("connection", (socket) => {
       }
 
       room.nightActions.guardianTargetId = target.playerId;
+      room.nightState.resolved = true;
+      room.nightState.actionTargetRoleId = target.playerId;
+      room.nightState.actionResult = "Protection selected.";
+      emitNightState(room);
       acknowledge({ ok: true, result: "Protection selected." });
       scheduleNightActionAdvance(room);
       return;
@@ -937,6 +987,10 @@ io.on("connection", (socket) => {
         }
       }
 
+      room.nightState.resolved = true;
+      room.nightState.actionTargetRoleId = target.playerId;
+      room.nightState.actionResult = result;
+      emitNightState(room);
       acknowledge({ ok: true, result });
       scheduleNightActionAdvance(room);
       return;
@@ -980,6 +1034,9 @@ io.on("connection", (socket) => {
     if (player) {
       player.isDisconnected = true;
       emitRoomUpdate(room);
+      if (room?.state === "NIGHT_PHASE") {
+        scheduleNightStep(room);
+      }
     }
   });
 });

@@ -65,6 +65,10 @@
 
         toast.append(icon, text);
 
+        const firstToast = container.firstElementChild;
+        const gapPx =
+          Number.parseFloat(getComputedStyle(container).gap) || 10;
+        const step = firstToast ? firstToast.offsetHeight + gapPx : 0;
         const previousPositions = Array.from(container.children).map(
           (existingToast) => ({
             toast: existingToast,
@@ -75,6 +79,15 @@
         if (container.childElementCount >= 2) {
           const oldest = container.firstElementChild;
           oldest.classList.add("toast-pushed-out");
+          oldest.style.transition = "none";
+          oldest.style.transform = "translateY(0)";
+          void oldest.offsetHeight;
+          requestAnimationFrame(() => {
+            oldest.style.removeProperty("transition");
+            requestAnimationFrame(() => {
+              oldest.style.transform = `translateY(${step}px)`;
+            });
+          });
           setTimeout(() => oldest.remove(), 350);
         }
 

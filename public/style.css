@@ -298,7 +298,6 @@ p {
 
 .toast-pushed-out {
   opacity: 0;
-  transform: translateY(calc(100% + 10px));
   animation: none;
 }
 
