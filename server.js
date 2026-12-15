@@ -96,13 +96,27 @@ function clearRoomTimers(room) {
 }
 
 function roomSnapshot(room) {
+  const nightState = room.nightState
+    ? {
+        ...room.nightState,
+        elapsedMs: room.nightState.startedAt
+          ? Date.now() - room.nightState.startedAt
+          : 0,
+      }
+    : null;
+
   return {
     code: room.code,
     state: room.state,
+    phase: room.state,
     round: room.round,
     serverNow: Date.now(),
     chatIntroEndsAt: room.chatIntroEndsAt || null,
     chatPhaseEndsAt: room.chatPhaseEndsAt || null,
+    nightState,
+    stepIndex: nightState?.stepIndex ?? null,
+    currentLine: nightState?.currentLine ?? null,
+    role: nightState?.role ?? null,
     players: room.players.map(
       ({
         playerId,
@@ -925,30 +939,39 @@ io.on("connection", (socket) => {
     acknowledge({
       ok: true,
       room: roomSnapshot(room),
+      nightState:
+        room.state === "NIGHT_PHASE"
+          ? {
+              ...room.nightState,
+              elapsedMs: room.nightState?.startedAt
+                ? Date.now() - room.nightState.startedAt
+                : 0,
+            }
+          : null,
       nightStep:
         room.state === "NIGHT_PHASE"
           ? buildNightStepPayload(room, player)
           : null,
     });
+  });
 
-    socket.on("line_typed", (payload = {}, acknowledge = () => {}) => {
-      const code =
-        typeof payload.code === "string"
-          ? payload.code.trim().toUpperCase()
-          : "";
-      const room = getNightActionRoom(socket, code);
-      if (
-        !room ||
-        payload.stepIndex !== room.nightStepIndex ||
-        room.nightState?.lineTyped
-      ) {
-        acknowledge({ ok: false });
-        return;
-      }
+  socket.on("line_typed", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = getNightActionRoom(socket, code);
+    if (
+      !room ||
+      payload.stepIndex !== room.nightStepIndex ||
+      room.nightState?.lineTyped
+    ) {
+      acknowledge({ ok: false });
+      return;
+    }
 
-      markNightLineTyped(room);
-      acknowledge({ ok: true });
-    });
+    markNightLineTyped(room);
+    acknowledge({ ok: true });
   });
 
   socket.on("leaveRoom", (payload = {}, acknowledge = () => {}) => {

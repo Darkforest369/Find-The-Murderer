@@ -78,6 +78,9 @@ let roleRevealFadeOutTimer = null;
 let roleRevealFadeOutInProgress = false;
 let pendingNightStep = null;
 let currentNightStepKey = "";
+let currentTypingLineId = "";
+let lastRenderedStepIndex = "";
+let isTyping = false;
 
 function configureSetup() {
   if (setupMode === "join") {
@@ -509,7 +512,7 @@ function handleRoleRevealScaleComplete(event) {
       550,
     );
     roleRevealScreen.classList.add("fade-out");
-  }, 3_000);
+  }, 5_000);
 }
 
 function handleRoleRevealFadeOutComplete(event) {
@@ -548,14 +551,46 @@ function createNightStep(step) {
   return { paragraph, prefix };
 }
 
-async function typeNightStep(step, runId) {
+async function typeNightStep(step, runId, lineId) {
   const elements = createNightStep(step);
   nightStepElement.replaceChildren(elements.paragraph);
 
-  await typeText(elements.prefix, step.prefix, 15, runId, "night");
+  const prefixTyped = await typeText(
+    elements.prefix,
+    step.prefix,
+    20,
+    runId,
+    "night",
+    lineId,
+  );
+  if (!prefixTyped) {
+    return null;
+  }
+
   if (step.role) {
-    await typeText(elements.role, step.role, 15, runId, "night");
-    await typeText(elements.suffix, step.suffix, 15, runId, "night");
+    const roleTyped = await typeText(
+      elements.role,
+      step.role,
+      20,
+      runId,
+      "night",
+      lineId,
+    );
+    if (!roleTyped) {
+      return null;
+    }
+
+    const suffixTyped = await typeText(
+      elements.suffix,
+      step.suffix,
+      20,
+      runId,
+      "night",
+      lineId,
+    );
+    if (!suffixTyped) {
+      return null;
+    }
   }
 
   elements.paragraph.classList.add("step-complete");
@@ -764,14 +799,17 @@ function showActionConfirmation(
   actionConfirmation.append(resultContainer);
 }
 
-async function renderNightStep(payload, runId) {
+async function renderNightStep(payload, runId, lineId) {
   if (runId !== nightRunId) {
     return;
   }
 
   actionPanel.classList.add("hidden");
   hideActionConfirmation();
-  await typeNightStep(payload.step, runId);
+  const typedStep = await typeNightStep(payload.step, runId, lineId);
+  if (!typedStep) {
+    return;
+  }
 
   if (runId !== nightRunId || currentTypingLineId !== lineId) {
     return;
@@ -811,6 +849,7 @@ function startNightSequence(payload, immediate = false) {
   }
   currentNightStepKey = stepKey;
   currentTypingLineId = stepKey;
+  isTyping = true;
 
   nightRunId += 1;
   const runId = nightRunId;
@@ -822,7 +861,7 @@ function startNightSequence(payload, immediate = false) {
   showCinematicScreen(nightScreen);
   nightStepElement.replaceChildren();
   actionPanel.classList.add("hidden");
-  renderNightStep(payload, runId);
+  renderNightStep(payload, runId, stepKey);
 }
 
 function showPrivateChatStarting() {
