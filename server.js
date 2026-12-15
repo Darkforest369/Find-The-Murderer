@@ -899,9 +899,6 @@ io.on("connection", (socket) => {
 
     player.socketId = socket.id;
     player.isDisconnected = false;
-    if (room.state === "CHAT_PHASE") {
-      room.openChats[player.playerId] = null;
-    }
     socketRooms.set(socket.id, code);
     socket.join(code);
     acknowledge({ ok: true, code, playerId });

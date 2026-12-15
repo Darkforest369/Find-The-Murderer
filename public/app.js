@@ -90,6 +90,8 @@ let chatInputElement = null;
 let unreadCounts = {};
 let chatCountdownTimer = null;
 let chatIntroTimer = null;
+let activeMainView = "none";
+let activeChatPlayerId = null;
 
 function configureSetup() {
   if (setupMode === "join") {
@@ -930,6 +932,8 @@ function startChatCountdown(room) {
 }
 
 function showCleanMainScreen() {
+  activeMainView = "none";
+  activeChatPlayerId = null;
   privateChatScreen.replaceChildren();
   if (!currentAlive) {
     renderSpectatorPanel();
@@ -982,7 +986,14 @@ function showChatPhase(room) {
   sidebarChat.classList.add("phase-ui-visible");
   phoneChatIcons.classList.remove("hidden");
   chatTimer.classList.remove("hidden");
-  if (!selectedChatId) {
+  if (activeMainView === "village") {
+    renderVillageView();
+  } else if (
+    activeMainView === "chat" &&
+    activeChatPlayerId
+  ) {
+    renderPrivateChat(activeChatPlayerId);
+  } else {
     showCleanMainScreen();
   }
   startChatCountdown(room);
@@ -1203,6 +1214,8 @@ function sendPrivateMessage() {
 }
 
 function renderPrivateChat(recipientId) {
+  activeMainView = "chat";
+  activeChatPlayerId = recipientId;
   privateChatScreen.replaceChildren();
   const layout = document.createElement("div");
   layout.className = "private-chat-layout";
@@ -1267,6 +1280,8 @@ function openPrivateChat(recipientId) {
   if (chatLocked || !currentAlive || currentRoomSnapshot?.state !== "CHAT_PHASE") {
     return;
   }
+  activeMainView = "chat";
+  activeChatPlayerId = recipientId;
   selectedChatId = recipientId;
   switchMainView(() => renderPrivateChat(recipientId));
   socket.emit(
@@ -1285,6 +1300,8 @@ function showVillageView() {
     return;
   }
   selectedChatId = null;
+  activeMainView = "village";
+  activeChatPlayerId = null;
   chatHistoryElement = null;
   chatInputElement = null;
   socket.emit("close_private_chat", { code: currentRoomCode });
@@ -1349,7 +1366,12 @@ function renderVillageView() {
     const name = document.createElement("span");
     name.className = "village-house-name";
     name.textContent = player.name;
-    const labelOffset = 34;
+    const houseRadius = 26;
+    const labelRadius = radius + houseRadius + 32;
+    const labelOffset =
+      labelRadius -
+      radius +
+      Math.max(0, player.name.length - 6) * 2;
     name.style.transform =
       `translate(-50%, -50%) translate(${Math.cos(angle) * labelOffset}px, ${Math.sin(angle) * labelOffset}px)`;
     const image = document.createElement("img");
