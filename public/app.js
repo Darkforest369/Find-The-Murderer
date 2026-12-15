@@ -81,6 +81,14 @@ let currentNightStepKey = "";
 let currentTypingLineId = "";
 let lastRenderedStepIndex = "";
 let isTyping = false;
+let chatHistoryMap = new Map();
+let chatLocked = false;
+let selectedChatId = null;
+let chatHistoryElement = null;
+let chatInputElement = null;
+let unreadCounts = {};
+let chatCountdownTimer = null;
+let chatIntroTimer = null;
 
 function configureSetup() {
   if (setupMode === "join") {

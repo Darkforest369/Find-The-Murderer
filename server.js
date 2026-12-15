@@ -952,6 +952,7 @@ io.on("connection", (socket) => {
         room.state === "NIGHT_PHASE"
           ? buildNightStepPayload(room, player)
           : null,
+      unreadCounts: room.unreadCounts[player.playerId] || {},
     });
   });
 
