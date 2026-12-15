@@ -1212,9 +1212,31 @@ function renderPrivateChat(recipientId) {
   const sendButton = document.createElement("button");
   sendButton.type = "button";
   sendButton.className = "chat-send-button";
-  sendButton.textContent = "✈";
   sendButton.setAttribute("aria-label", "Send private message");
   sendButton.disabled = chatLocked || !currentAlive;
+  const sendIcon = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "svg",
+  );
+  sendIcon.setAttribute("viewBox", "0 0 24 24");
+  sendIcon.setAttribute("fill", "none");
+  sendIcon.setAttribute("stroke", "currentColor");
+  sendIcon.setAttribute("stroke-width", "2");
+  sendIcon.setAttribute("stroke-linecap", "round");
+  sendIcon.setAttribute("stroke-linejoin", "round");
+  sendIcon.setAttribute("aria-hidden", "true");
+  const planePath = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "path",
+  );
+  planePath.setAttribute("d", "M3 11 21 3 13 21 10 14 3 11Z");
+  const creasePath = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "path",
+  );
+  creasePath.setAttribute("d", "M10 14 13 11");
+  sendIcon.append(planePath, creasePath);
+  sendButton.append(sendIcon);
   sendButton.addEventListener("click", sendPrivateMessage);
   textarea.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey) {

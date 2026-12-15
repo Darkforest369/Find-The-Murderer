@@ -1310,6 +1310,11 @@ p {
   opacity: 0.45;
 }
 
+.chat-send-button svg {
+  width: 24px;
+  height: 24px;
+}
+
 .village-view {
   display: grid;
   width: min(94vw, 760px);
@@ -1433,7 +1438,7 @@ p {
   display: none !important;
 }
 
-@media (max-width: 650px) {
+@media (max-width: 768px) {
   .landing-page,
   .play-page {
     padding: 20px;
@@ -1441,10 +1446,14 @@ p {
 
   html,
   body,
-  body.play-page {
+  body.play-page,
+  #app,
+  .main-screen {
     width: 100%;
+    max-width: 100%;
     margin: 0;
     padding: 0;
+    box-sizing: border-box;
     overflow-x: hidden;
   }
 
@@ -1501,12 +1510,30 @@ p {
   }
 
   .game-layout {
+    width: 100%;
+    max-width: 100%;
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) auto;
+    margin: 0;
+    padding: 64px 0 0;
   }
 
   .game-main {
+    display: flex;
     grid-row: 1;
+    width: 100%;
+    max-width: 100%;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+  }
+
+  .cinematic-screen {
+    width: 100%;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 24px 0;
   }
 
   .game-sidebar {
@@ -1515,13 +1542,12 @@ p {
     align-items: center;
     border-top: 1px solid rgba(255, 255, 255, 0.12);
     border-right: 0;
-    padding: 12px 16px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   }
 
   .sidebar-role {
     margin: 0 16px 0 0;
     padding: 10px 15px;
-    padding-bottom: calc(10px + env(safe-area-inset-bottom));
     border-top: 1px solid currentColor;
     border-bottom: 0;
     font-size: clamp(1.2rem, 4vw, 1.8rem);
@@ -1537,6 +1563,37 @@ p {
 
   .sidebar-chat {
     flex: 0 0 auto;
+  }
+
+  .chat-timer.phone-settled {
+    top: auto;
+    right: 112px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: auto;
+    min-width: 0;
+    min-height: 44px;
+    font-size: 1.75rem;
+  }
+
+  .private-chat-layout,
+  .village-view,
+  .private-chat-input {
+    width: 100%;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    box-sizing: border-box;
+  }
+
+  .village-view {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .village-circle {
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .role-wheel-item {
