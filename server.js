@@ -85,6 +85,14 @@ function assignRoles(players) {
 
 function clearRoomTimers(room) {
   clearNightStepTimer(room);
+  if (room.chatIntroTimer) {
+    clearTimeout(room.chatIntroTimer);
+    room.chatIntroTimer = null;
+  }
+  if (room.chatEndTimer) {
+    clearTimeout(room.chatEndTimer);
+    room.chatEndTimer = null;
+  }
 }
 
 function roomSnapshot(room) {
@@ -92,12 +100,30 @@ function roomSnapshot(room) {
     code: room.code,
     state: room.state,
     round: room.round,
-    players: room.players.map(({ playerId, name, isHost, isDisconnected }) => ({
-      playerId,
-      name,
-      isHost,
-      isDisconnected,
-    })),
+    serverNow: Date.now(),
+    chatIntroEndsAt: room.chatIntroEndsAt || null,
+    chatPhaseEndsAt: room.chatPhaseEndsAt || null,
+    players: room.players.map(
+      ({
+        playerId,
+        name,
+        isHost,
+        isDisconnected,
+        role,
+        alive,
+        poisoned,
+        houseNumber,
+      }) => ({
+        playerId,
+        name,
+        isHost,
+        isDisconnected,
+        role,
+        alive,
+        poisoned,
+        houseNumber,
+      }),
+    ),
   };
 }
 
@@ -200,6 +226,31 @@ function alivePlayers(room) {
       name,
       role,
     }));
+}
+
+function nearestAliveNeighbours(room, player) {
+  const seats = [...room.players].sort(
+    (a, b) => a.houseNumber - b.houseNumber,
+  );
+  const index = seats.findIndex(
+    (candidate) => candidate.playerId === player.playerId,
+  );
+  if (index < 0) {
+    return [];
+  }
+
+  const findAlive = (direction) => {
+    for (let offset = 1; offset < seats.length; offset += 1) {
+      const candidate =
+        seats[(index + direction * offset + seats.length) % seats.length];
+      if (candidate.alive && candidate.playerId !== player.playerId) {
+        return candidate;
+      }
+    }
+    return null;
+  };
+
+  return [...new Set([findAlive(1), findAlive(-1)].filter(Boolean))];
 }
 
 function getPlayer(room, playerId) {
@@ -512,13 +563,45 @@ function endNight(room) {
     }
   }
 
-  room.state = "PRIVATE_CHAT_STARTING";
+  room.state = "CHAT_INTRO";
+  room.chatIntroEndsAt = Date.now() + 1_200;
+  room.chatPhaseEndsAt = null;
   clearNightStepTimer(room);
   emitRoomUpdate(room);
   io.to(room.code).emit("night_end", {
     state: room.state,
     killedPlayer,
   });
+  room.chatIntroTimer = setTimeout(
+    () => startChatPhase(room),
+    1_200,
+  );
+}
+
+function startChatPhase(room) {
+  if (!rooms.has(room.code) || room.state !== "CHAT_INTRO") {
+    return;
+  }
+
+  room.chatIntroTimer = null;
+  room.state = "CHAT_PHASE";
+  room.chatPhaseEndsAt = Date.now() + 180_000;
+  room.openChats = {};
+  emitRoomUpdate(room);
+  room.chatEndTimer = setTimeout(
+    () => endChatPhase(room),
+    180_000,
+  );
+}
+
+function endChatPhase(room) {
+  if (!rooms.has(room.code) || room.state !== "CHAT_PHASE") {
+    return;
+  }
+
+  room.chatEndTimer = null;
+  room.state = "CHAT_ENDED";
+  emitRoomUpdate(room);
 }
 
 function startRoleReveal(room) {
@@ -631,18 +714,52 @@ function isValidTarget(room, targetId, playerId, excludeSelf) {
 }
 
 function wrongNeighbourCount(room, player) {
-  const realCount = room.players.filter(
-    (other) =>
-      other.alive &&
-      other.playerId !== player.playerId &&
-      EVIL_ROLES.has(other.role),
+  const realCount = nearestAliveNeighbours(room, player).filter((other) =>
+    EVIL_ROLES.has(other.role),
   ).length;
 
   if (!player.poisoned) {
     return realCount;
   }
 
-  return realCount === 0 ? 1 : realCount - 1;
+  return realCount === 0 ? 1 : 0;
+}
+
+function privateChatKey(firstId, secondId) {
+  return [firstId, secondId].sort().join(":");
+}
+
+function getPrivateChatRoom(socket, code) {
+  const room = rooms.get(code);
+  if (
+    !room ||
+    room.state !== "CHAT_PHASE" ||
+    socketRooms.get(socket.id) !== code
+  ) {
+    return null;
+  }
+  return room;
+}
+
+function emitPrivateUnread(room, player) {
+  const targetSocket = io.sockets.sockets.get(player.socketId);
+  targetSocket?.emit("private_unread", {
+    unreadCounts: room.unreadCounts[player.playerId] || {},
+  });
+}
+
+function emitPrivateChatState(room, player, recipientId) {
+  const targetSocket = io.sockets.sockets.get(player.socketId);
+  if (!targetSocket) {
+    return;
+  }
+
+  const key = privateChatKey(player.playerId, recipientId);
+  targetSocket.emit("private_chat_state", {
+    recipientId,
+    messages: room.privateChats[key] || [],
+    unreadCounts: room.unreadCounts[player.playerId] || {},
+  });
 }
 
 function wrongRole(targetRole) {
@@ -673,8 +790,12 @@ io.on("connection", (socket) => {
           name,
           isHost: true,
           isDisconnected: false,
+          houseNumber: 1,
         },
       ],
+      privateChats: {},
+      unreadCounts: {},
+      openChats: {},
     };
 
     rooms.set(code, room);
@@ -734,6 +855,7 @@ io.on("connection", (socket) => {
       name,
       isHost: false,
       isDisconnected: false,
+      houseNumber: room.players.length + 1,
     });
     socketRooms.set(socket.id, code);
     socket.join(code);
@@ -760,6 +882,9 @@ io.on("connection", (socket) => {
 
     player.socketId = socket.id;
     player.isDisconnected = false;
+    if (room.state === "CHAT_PHASE") {
+      room.openChats[player.playerId] = null;
+    }
     socketRooms.set(socket.id, code);
     socket.join(code);
     acknowledge({ ok: true, code, playerId });
@@ -772,12 +897,13 @@ io.on("connection", (socket) => {
       });
     } else if (room.state === "NIGHT_PHASE") {
       emitNightStepToPlayer(room, player);
-      scheduleNightStep(room);
     } else if (room.state === "PRIVATE_CHAT_STARTING") {
       io.to(socket.id).emit("night_end", {
         state: room.state,
         killedPlayer: null,
       });
+    } else if (room.state === "CHAT_PHASE") {
+      emitPrivateUnread(room, player);
     }
   });
 
@@ -799,12 +925,6 @@ io.on("connection", (socket) => {
     acknowledge({
       ok: true,
       room: roomSnapshot(room),
-      nightState: room.nightState
-        ? {
-            ...room.nightState,
-            elapsedMs: Date.now() - room.nightState.startedAt,
-          }
-        : null,
       nightStep:
         room.state === "NIGHT_PHASE"
           ? buildNightStepPayload(room, player)
@@ -1122,6 +1242,112 @@ io.on("connection", (socket) => {
     }
 
     acknowledge({ ok: false, error: "That night action is unavailable." });
+  });
+
+  socket.on("open_private_chat", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = getPrivateChatRoom(socket, code);
+    const player = room ? getRoomPlayerBySocket(room, socket.id) : null;
+    const recipient = room
+      ? room.players.find(
+          (candidate) =>
+            candidate.playerId === payload.recipientId &&
+            candidate.alive &&
+            candidate.playerId !== player?.playerId,
+        )
+      : null;
+
+    if (!room || !player?.alive || !recipient) {
+      acknowledge({ ok: false, error: "This chat is unavailable." });
+      return;
+    }
+
+    room.openChats[player.playerId] = recipient.playerId;
+    room.unreadCounts[player.playerId] ||= {};
+    room.unreadCounts[player.playerId][recipient.playerId] = 0;
+    emitPrivateChatState(room, player, recipient.playerId);
+    acknowledge({ ok: true });
+  });
+
+  socket.on("close_private_chat", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = getPrivateChatRoom(socket, code);
+    const player = room ? getRoomPlayerBySocket(room, socket.id) : null;
+    if (!room || !player?.alive) {
+      acknowledge({ ok: false });
+      return;
+    }
+    room.openChats[player.playerId] = null;
+    acknowledge({ ok: true });
+  });
+
+  socket.on("private_message", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = getPrivateChatRoom(socket, code);
+    const sender = room ? getRoomPlayerBySocket(room, socket.id) : null;
+    const recipient = room
+      ? room.players.find(
+          (candidate) =>
+            candidate.playerId === payload.recipientId &&
+            candidate.alive &&
+            candidate.playerId !== sender?.playerId,
+        )
+      : null;
+    const text =
+      typeof payload.text === "string" ? payload.text : "";
+
+    if (
+      !room ||
+      !sender?.alive ||
+      !recipient ||
+      !text ||
+      room.state !== "CHAT_PHASE" ||
+      Date.now() >= room.chatPhaseEndsAt
+    ) {
+      acknowledge({ ok: false, error: "The chat is closed." });
+      return;
+    }
+
+    const message = {
+      id:
+        typeof payload.id === "string"
+          ? payload.id
+          : randomUUID(),
+      senderId: sender.playerId,
+      text,
+      sentAt: Date.now(),
+    };
+    const key = privateChatKey(sender.playerId, recipient.playerId);
+    room.privateChats[key] ||= [];
+    room.privateChats[key].push(message);
+
+    if (room.openChats[recipient.playerId] !== sender.playerId) {
+      room.unreadCounts[recipient.playerId] ||= {};
+      room.unreadCounts[recipient.playerId][sender.playerId] =
+        (room.unreadCounts[recipient.playerId][sender.playerId] || 0) + 1;
+      emitPrivateUnread(room, recipient);
+    }
+
+    const senderSocket = io.sockets.sockets.get(sender.socketId);
+    const recipientSocket = io.sockets.sockets.get(recipient.socketId);
+    senderSocket?.emit("private_message", {
+      recipientId: recipient.playerId,
+      message,
+    });
+    recipientSocket?.emit("private_message", {
+      recipientId: sender.playerId,
+      message,
+    });
+    acknowledge({ ok: true });
   });
 
   socket.on("disconnect", () => {

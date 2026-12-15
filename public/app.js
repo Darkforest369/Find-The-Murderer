@@ -37,6 +37,16 @@ const actionOptions = document.querySelector("#action-options");
 const actionResult = document.querySelector("#action-result");
 const actionConfirmation = document.querySelector("#action-confirmation");
 const privateChatScreen = document.querySelector("#private-chat-screen");
+const gameSidebar = document.querySelector("#game-sidebar");
+const sidebarChat = document.querySelector("#sidebar-chat");
+const desktopChatList = document.querySelector("#desktop-chat-list");
+const phoneChatIcons = document.querySelector("#phone-chat-icons");
+const chatIconButton = document.querySelector("#chat-icon-button");
+const houseIconButton = document.querySelector("#house-icon-button");
+const phoneChatPopup = document.querySelector("#phone-chat-popup");
+const phonePopupOverlay = document.querySelector("#phone-popup-overlay");
+const phoneChatList = document.querySelector("#phone-chat-list");
+const chatTimer = document.querySelector("#chat-timer");
 
 const params = new URLSearchParams(window.location.search);
 const setupMode = params.get("mode") === "join" ? "join" : "host";
@@ -57,6 +67,8 @@ let currentPlayerName = "";
 let currentRole = "";
 let currentPoisoned = false;
 let currentNightPlayers = [];
+let currentRoomSnapshot = null;
+let currentAlive = true;
 let revealRunId = 0;
 let nightRunId = 0;
 let roleRevealInProgress = false;
@@ -66,9 +78,6 @@ let roleRevealFadeOutTimer = null;
 let roleRevealFadeOutInProgress = false;
 let pendingNightStep = null;
 let currentNightStepKey = "";
-let lastRenderedStepIndex = -1;
-let isTyping = false;
-let currentTypingLineId = null;
 
 function configureSetup() {
   if (setupMode === "join") {
@@ -221,6 +230,8 @@ function updatePlayerBanner(room) {
   );
   currentPlayerName = me?.name || currentPlayerName;
   currentIsHost = Boolean(me?.isHost);
+  currentRole = normalizeRole(me?.role || currentRole);
+  currentAlive = me?.alive !== false;
   bannerRoomCode.textContent = room.code;
   bannerPlayerName.textContent = currentPlayerName;
   bannerHostBadge.classList.toggle("hidden", !currentIsHost);
@@ -355,19 +366,28 @@ function updateRoleBanner(role, revealed) {
   sidebarRole.classList.remove("hidden");
 }
 
-async function typeText(element, text, delayMs, runId, runType) {
+async function typeText(
+  element,
+  text,
+  delayMs,
+  runId,
+  runType,
+  lineId = "",
+) {
   element.textContent = "";
   for (let index = 0; index < text.length; index += 1) {
     const isCancelled =
       runType === "reveal"
         ? runId !== revealRunId
-        : runType === "night" && runId !== nightRunId;
+        : runType === "night" &&
+          (runId !== nightRunId || currentTypingLineId !== lineId);
     if (isCancelled) {
-      return;
+      return false;
     }
     element.textContent += text[index];
     await wait(delayMs);
   }
+  return true;
 }
 
 function startRoleWheel(finalRole, runId) {
@@ -528,30 +548,14 @@ function createNightStep(step) {
   return { paragraph, prefix };
 }
 
-async function typeNightStep(
-  step,
-  runId,
-  immediate = false,
-  lineId = null,
-) {
+async function typeNightStep(step, runId) {
   const elements = createNightStep(step);
   nightStepElement.replaceChildren(elements.paragraph);
 
-  if (immediate) {
-    elements.prefix.textContent = step.prefix;
-    if (step.role) {
-      elements.role.textContent = step.role;
-      elements.suffix.textContent = step.suffix;
-    }
-    elements.paragraph.classList.add("step-complete");
-    return elements;
-  }
-
-  currentTypingLineId = lineId;
-  await typeText(elements.prefix, step.prefix, 20, runId, "night");
+  await typeText(elements.prefix, step.prefix, 15, runId, "night");
   if (step.role) {
-    await typeText(elements.role, step.role, 20, runId, "night");
-    await typeText(elements.suffix, step.suffix, 20, runId, "night");
+    await typeText(elements.role, step.role, 15, runId, "night");
+    await typeText(elements.suffix, step.suffix, 15, runId, "night");
   }
 
   elements.paragraph.classList.add("step-complete");
@@ -760,21 +764,16 @@ function showActionConfirmation(
   actionConfirmation.append(resultContainer);
 }
 
-async function renderNightStep(payload, runId, immediate = false) {
+async function renderNightStep(payload, runId) {
   if (runId !== nightRunId) {
     return;
   }
 
   actionPanel.classList.add("hidden");
   hideActionConfirmation();
-  await typeNightStep(
-    payload.step,
-    runId,
-    immediate,
-    `${payload.round}:${payload.stepIndex}`,
-  );
+  await typeNightStep(payload.step, runId);
 
-  if (runId !== nightRunId) {
+  if (runId !== nightRunId || currentTypingLineId !== lineId) {
     return;
   }
 
@@ -811,6 +810,7 @@ function startNightSequence(payload, immediate = false) {
     return;
   }
   currentNightStepKey = stepKey;
+  currentTypingLineId = stepKey;
 
   nightRunId += 1;
   const runId = nightRunId;
@@ -822,13 +822,469 @@ function startNightSequence(payload, immediate = false) {
   showCinematicScreen(nightScreen);
   nightStepElement.replaceChildren();
   actionPanel.classList.add("hidden");
-  isTyping = true;
-  renderNightStep(payload, runId, immediate);
+  renderNightStep(payload, runId);
 }
 
 function showPrivateChatStarting() {
   nightRunId += 1;
   showCinematicScreen(privateChatScreen);
+}
+
+function syncServerTime(serverNow) {
+  if (Number.isFinite(serverNow)) {
+    serverTimeOffset = serverNow - Date.now();
+  }
+}
+
+function serverNow() {
+  return Date.now() + serverTimeOffset;
+}
+
+function formatChatTime(milliseconds) {
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1_000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function isPhoneLayout() {
+  return window.matchMedia("(max-width: 768px)").matches;
+}
+
+function settleChatTimer() {
+  chatTimer.classList.remove("intro");
+  chatTimer.classList.add(
+    isPhoneLayout() ? "phone-settled" : "desktop-settled",
+  );
+}
+
+function updateChatTimer() {
+  if (!currentRoomSnapshot?.chatPhaseEndsAt) {
+    return;
+  }
+
+  const remaining = currentRoomSnapshot.chatPhaseEndsAt - serverNow();
+  chatTimer.textContent = formatChatTime(remaining);
+  chatTimer.classList.toggle("urgent", remaining <= 10_000);
+
+  if (remaining <= 0) {
+    clearInterval(chatCountdownTimer);
+    chatCountdownTimer = null;
+    endChatPhase();
+  }
+}
+
+function startChatCountdown(room) {
+  currentRoomSnapshot = room;
+  syncServerTime(room.serverNow);
+  settleChatTimer();
+  clearInterval(chatCountdownTimer);
+  updateChatTimer();
+  chatCountdownTimer = setInterval(updateChatTimer, 250);
+}
+
+function showPhasePrompt() {
+  privateChatScreen.replaceChildren();
+  if (!currentAlive) {
+    renderSpectatorPanel();
+    return;
+  }
+
+  const prompt = document.createElement("p");
+  prompt.className = "phase-prompt";
+  prompt.textContent = "Select a suspect to chat or view the village.";
+  privateChatScreen.append(prompt);
+}
+
+function showChatIntro(room) {
+  currentRoomSnapshot = room;
+  syncServerTime(room.serverNow);
+  chatLocked = false;
+  selectedChatId = null;
+  chatHistoryElement = null;
+  chatInputElement = null;
+  clearInterval(chatCountdownTimer);
+  chatCountdownTimer = null;
+  nightRunId += 1;
+  showCinematicScreen(privateChatScreen);
+  showPhasePrompt();
+  updateRoleBanner(currentRole, true);
+  renderPhaseSidebar(room);
+  sidebarChat.classList.add("phase-ui-visible");
+  phoneChatIcons.classList.remove("hidden");
+
+  chatTimer.classList.remove("hidden");
+  chatTimer.textContent = "3:00";
+  chatTimer.classList.remove(
+    "desktop-settled",
+    "phone-settled",
+    "urgent",
+  );
+  chatTimer.classList.add("intro");
+
+  clearTimeout(chatIntroTimer);
+  const introRemaining = room.chatIntroEndsAt - serverNow();
+  if (introRemaining <= 0) {
+    settleChatTimer();
+  } else {
+    chatIntroTimer = setTimeout(settleChatTimer, introRemaining);
+  }
+}
+
+function showChatPhase(room) {
+  currentRoomSnapshot = room;
+  syncServerTime(room.serverNow);
+  chatLocked = false;
+  nightRunId += 1;
+  showCinematicScreen(privateChatScreen);
+  updateRoleBanner(currentRole, true);
+  renderPhaseSidebar(room);
+  sidebarChat.classList.add("phase-ui-visible");
+  phoneChatIcons.classList.remove("hidden");
+  chatTimer.classList.remove("hidden");
+  if (!selectedChatId) {
+    showPhasePrompt();
+  }
+  startChatCountdown(room);
+}
+
+function showChatEnded() {
+  chatLocked = true;
+  clearInterval(chatCountdownTimer);
+  chatCountdownTimer = null;
+  clearTimeout(chatIntroTimer);
+  chatTimer.classList.add("hidden");
+  showCinematicScreen(privateChatScreen);
+  privateChatScreen.replaceChildren();
+  const placeholder = document.createElement("p");
+  placeholder.className = "phase-placeholder";
+  placeholder.textContent = "The village awakens...";
+  privateChatScreen.append(placeholder);
+  gameMain.classList.remove("phase-ending");
+  gameMain.classList.add("phase-ended");
+}
+
+function endChatPhase() {
+  if (chatLocked) {
+    return;
+  }
+  chatLocked = true;
+  clearInterval(chatCountdownTimer);
+  chatCountdownTimer = null;
+  gameMain.classList.add("phase-ending");
+  gameSidebar.classList.add("phase-ending");
+  chatTimer.classList.add("hidden");
+  closePhonePopup();
+  setTimeout(showChatEnded, 1_500);
+}
+
+function createChatRow(player, mobile = false) {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = mobile ? "phone-chat-row" : "sidebar-player-row";
+  row.disabled = chatLocked || !currentAlive;
+  const name = document.createElement("span");
+  name.textContent = player.name;
+  const unread = document.createElement("span");
+  unread.className = "sidebar-unread";
+  const count = unreadCounts[player.playerId] || 0;
+  unread.textContent = String(count);
+  unread.classList.toggle("hidden", count <= 0);
+  row.append(name, unread);
+  row.addEventListener("click", () => {
+    if (mobile) {
+      closePhonePopup(() => openPrivateChat(player.playerId));
+    } else {
+      openPrivateChat(player.playerId);
+    }
+  });
+  return row;
+}
+
+function renderPhaseSidebar(room) {
+  const me = room.players.find(
+    (player) => player.playerId === currentPlayerId,
+  );
+  const others = room.players
+    .filter((player) => player.playerId !== currentPlayerId)
+    .sort((a, b) => a.houseNumber - b.houseNumber);
+
+  desktopChatList.replaceChildren();
+  phoneChatList.replaceChildren();
+
+  if (currentAlive) {
+    const chatSection = document.createElement("section");
+    chatSection.className = "sidebar-section";
+    const chatHeader = document.createElement("p");
+    chatHeader.className = "sidebar-section-header";
+    chatHeader.textContent = "CHAT";
+    chatSection.append(chatHeader);
+    others.forEach((player) => {
+      chatSection.append(createChatRow(player));
+      phoneChatList.append(createChatRow(player, true));
+    });
+    desktopChatList.append(chatSection);
+  } else {
+    chatIconButton.disabled = true;
+  }
+
+  const villageSection = document.createElement("section");
+  villageSection.className = "sidebar-section";
+  const villageHeader = document.createElement("p");
+  villageHeader.className = "sidebar-section-header";
+  villageHeader.textContent = "VILLAGE";
+  const villageRow = document.createElement("button");
+  villageRow.type = "button";
+  villageRow.className = "sidebar-village-row";
+  villageRow.textContent = "View All Houses";
+  villageRow.disabled = chatLocked;
+  villageRow.addEventListener("click", showVillageView);
+  villageSection.append(villageHeader, villageRow);
+  desktopChatList.append(villageSection);
+  houseIconButton.disabled = chatLocked;
+  chatIconButton.disabled = chatLocked || !currentAlive;
+  if (me) {
+    currentAlive = me.alive !== false;
+  }
+}
+
+function openPhonePopup() {
+  if (chatLocked || !currentAlive) {
+    return;
+  }
+  phonePopupOverlay.classList.remove("hidden");
+  phoneChatPopup.classList.remove("hidden");
+  requestAnimationFrame(() => {
+    phonePopupOverlay.classList.add("open");
+    phoneChatPopup.classList.add("open");
+  });
+}
+
+function closePhonePopup(callback) {
+  phonePopupOverlay.classList.remove("open");
+  phoneChatPopup.classList.remove("open");
+  setTimeout(() => {
+    phonePopupOverlay.classList.add("hidden");
+    phoneChatPopup.classList.add("hidden");
+    callback?.();
+  }, 220);
+}
+
+function switchMainView(render) {
+  if (chatLocked) {
+    return;
+  }
+  const fadeOut = privateChatScreen.animate(
+    [{ opacity: 1 }, { opacity: 0 }],
+    { duration: 180, fill: "forwards" },
+  );
+  fadeOut.finished.then(() => {
+    render();
+    privateChatScreen.getAnimations().forEach((animation) => {
+      animation.cancel();
+    });
+    privateChatScreen.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 180, fill: "none" },
+    );
+  });
+}
+
+function appendChatMessage(message) {
+  if (!chatHistoryElement) {
+    return;
+  }
+  if (
+    chatHistoryElement.querySelector(
+      `[data-message-id="${message.id}"]`,
+    )
+  ) {
+    return;
+  }
+
+  const bubble = document.createElement("p");
+  bubble.className = "chat-message";
+  bubble.dataset.messageId = message.id;
+  bubble.textContent = message.text;
+  bubble.classList.toggle("mine", message.senderId === currentPlayerId);
+  chatHistoryElement.append(bubble);
+  chatHistoryElement.scrollTop = chatHistoryElement.scrollHeight;
+}
+
+function sendPrivateMessage() {
+  if (
+    chatLocked ||
+    !selectedChatId ||
+    !chatInputElement ||
+    !currentAlive
+  ) {
+    return;
+  }
+  const text = chatInputElement.value;
+  if (!text) {
+    return;
+  }
+
+  const message = {
+    id: crypto.randomUUID(),
+    senderId: currentPlayerId,
+    text,
+    sentAt: Date.now(),
+  };
+  const history = chatHistoryMap.get(selectedChatId) || [];
+  history.push(message);
+  chatHistoryMap.set(selectedChatId, history);
+  appendChatMessage(message);
+  chatInputElement.value = "";
+  socket.emit(
+    "private_message",
+    {
+      code: currentRoomCode,
+      recipientId: selectedChatId,
+      text,
+      id: message.id,
+    },
+    (result) => {
+      if (!result?.ok) {
+        showToast(result?.error || "Unable to send message.", "error");
+      }
+    },
+  );
+}
+
+function renderPrivateChat(recipientId) {
+  privateChatScreen.replaceChildren();
+  const layout = document.createElement("div");
+  layout.className = "private-chat-layout";
+  const history = document.createElement("div");
+  history.className = "private-chat-history";
+  const inputBar = document.createElement("div");
+  inputBar.className = "private-chat-input";
+  const textarea = document.createElement("textarea");
+  textarea.rows = 1;
+  textarea.placeholder = "Write a private message...";
+  textarea.disabled = chatLocked || !currentAlive;
+  const sendButton = document.createElement("button");
+  sendButton.type = "button";
+  sendButton.className = "chat-send-button";
+  sendButton.textContent = "✈";
+  sendButton.setAttribute("aria-label", "Send private message");
+  sendButton.disabled = chatLocked || !currentAlive;
+  sendButton.addEventListener("click", sendPrivateMessage);
+  textarea.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendPrivateMessage();
+    }
+  });
+  inputBar.append(textarea, sendButton);
+  layout.append(history, inputBar);
+  privateChatScreen.append(layout);
+  chatHistoryElement = history;
+  chatInputElement = textarea;
+  (chatHistoryMap.get(recipientId) || []).forEach(appendChatMessage);
+}
+
+function openPrivateChat(recipientId) {
+  if (chatLocked || !currentAlive || currentRoomSnapshot?.state !== "CHAT_PHASE") {
+    return;
+  }
+  selectedChatId = recipientId;
+  switchMainView(() => renderPrivateChat(recipientId));
+  socket.emit(
+    "open_private_chat",
+    { code: currentRoomCode, recipientId },
+    (result) => {
+      if (!result?.ok) {
+        showToast(result?.error || "Unable to open chat.", "error");
+      }
+    },
+  );
+}
+
+function showVillageView() {
+  if (chatLocked) {
+    return;
+  }
+  selectedChatId = null;
+  chatHistoryElement = null;
+  chatInputElement = null;
+  socket.emit("close_private_chat", { code: currentRoomCode });
+  switchMainView(renderVillageView);
+}
+
+function renderVillageView() {
+  privateChatScreen.replaceChildren();
+  const view = document.createElement("div");
+  view.className = "village-view";
+  const circle = document.createElement("div");
+  circle.className = "village-circle";
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNamespace, "svg");
+  svg.classList.add("village-outline");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  const outline = document.createElementNS(svgNamespace, "circle");
+  outline.setAttribute("cx", "50");
+  outline.setAttribute("cy", "50");
+  outline.setAttribute("r", "42");
+  outline.setAttribute("pathLength", "100");
+  const playerCount = currentRoomSnapshot?.players.length || 1;
+  const gapPercent = Math.min(7, 72 / playerCount);
+  const segmentPercent = 100 / playerCount - gapPercent;
+  outline.setAttribute(
+    "stroke-dasharray",
+    `${gapPercent} ${segmentPercent}`,
+  );
+  outline.setAttribute("stroke-dashoffset", `${-gapPercent / 2}`);
+  outline.setAttribute("transform", "rotate(-90 50 50)");
+  svg.append(outline);
+  circle.append(svg);
+
+  const players = [...(currentRoomSnapshot?.players || [])].sort(
+    (a, b) => a.houseNumber - b.houseNumber,
+  );
+  players.forEach((player, index) => {
+    const angle = (-90 + (360 * index) / players.length) * (Math.PI / 180);
+    const house = document.createElement("div");
+    house.className = "village-house";
+    house.classList.toggle("village-house-own", player.playerId === currentPlayerId);
+    house.classList.toggle("village-house-dead", player.alive === false);
+    house.style.left = `${50 + Math.cos(angle) * 42}%`;
+    house.style.top = `${50 + Math.sin(angle) * 42}%`;
+    const name = document.createElement("span");
+    name.className = "village-house-name";
+    name.textContent = player.name;
+    const image = document.createElement("img");
+    image.src = "/house_circle.png";
+    image.alt = "";
+    house.append(name, image);
+    circle.append(house);
+  });
+
+  view.append(circle);
+  privateChatScreen.append(view);
+}
+
+function renderSpectatorPanel() {
+  privateChatScreen.replaceChildren();
+  const panel = document.createElement("div");
+  panel.className = "spectator-panel";
+  const players = [...(currentRoomSnapshot?.players || [])].sort(
+    (a, b) => a.houseNumber - b.houseNumber,
+  );
+  players.forEach((player) => {
+    const row = document.createElement("div");
+    row.className = "spectator-row";
+    const house = document.createElement("span");
+    house.textContent = String(player.houseNumber);
+    const name = document.createElement("span");
+    name.textContent = player.name;
+    const status = document.createElement("span");
+    status.className = "spectator-status";
+    status.classList.toggle("dead", player.alive === false);
+    status.textContent = `${player.alive === false ? "Dead" : "Alive"} · ${player.role || "Unknown"}`;
+    row.append(house, name, status);
+    panel.append(row);
+  });
+  privateChatScreen.append(panel);
 }
 
 setupForm.addEventListener("submit", (event) => {
@@ -883,6 +1339,10 @@ startGameButton.addEventListener("click", () => {
       showToast(result?.error || "Unable to start the game.", "error");
     }
   });
+
+  chatIconButton.addEventListener("click", openPhonePopup);
+  houseIconButton.addEventListener("click", showVillageView);
+  phonePopupOverlay.addEventListener("click", () => closePhonePopup());
 });
 
 socket.on("connect", () => {
@@ -915,9 +1375,13 @@ socket.on("room_update", (room) => {
     return;
   }
 
+  const previousState = currentRoomSnapshot?.state;
+
   if (room.state === "LOBBY") {
     renderLobby(room);
   } else {
+    currentRoomSnapshot = room;
+    syncServerTime(room.serverNow);
     updatePlayerBanner(room);
     showScreen(gameScreen);
 
@@ -935,6 +1399,26 @@ socket.on("room_update", (room) => {
           }
         },
       );
+    } else if (room.state === "CHAT_INTRO") {
+      showChatIntro(room);
+    } else if (room.state === "CHAT_PHASE") {
+      showChatPhase(room);
+      socket.emit(
+        "request_game_state",
+        { code: room.code },
+        (result) => {
+          if (result?.ok) {
+            unreadCounts = result.unreadCounts || {};
+            renderPhaseSidebar(room);
+          }
+        },
+      );
+    } else if (room.state === "CHAT_ENDED") {
+      if (previousState === "CHAT_PHASE") {
+        endChatPhase();
+      } else {
+        showChatEnded();
+      }
     }
   }
 });
@@ -976,7 +1460,52 @@ socket.on("night_status", (payload) => {
 });
 
 socket.on("night_end", () => {
-  showPrivateChatStarting();
+  if (currentRoomSnapshot) {
+    showChatIntro(currentRoomSnapshot);
+  }
+});
+
+socket.on("private_unread", (payload) => {
+  unreadCounts = payload?.unreadCounts || {};
+  if (currentRoomSnapshot) {
+    renderPhaseSidebar(currentRoomSnapshot);
+  }
+});
+
+socket.on("private_chat_state", (payload) => {
+  if (!payload?.recipientId) {
+    return;
+  }
+  const existing = chatHistoryMap.get(payload.recipientId) || [];
+  const messages = payload.messages || [];
+  const merged = [...messages];
+  existing.forEach((message) => {
+    if (!merged.some((candidate) => candidate.id === message.id)) {
+      merged.push(message);
+    }
+  });
+  chatHistoryMap.set(payload.recipientId, merged);
+  unreadCounts = payload.unreadCounts || unreadCounts;
+  if (selectedChatId === payload.recipientId) {
+    renderPrivateChat(payload.recipientId);
+  }
+  if (currentRoomSnapshot) {
+    renderPhaseSidebar(currentRoomSnapshot);
+  }
+});
+
+socket.on("private_message", (payload) => {
+  if (!payload?.recipientId || !payload.message) {
+    return;
+  }
+  const history = chatHistoryMap.get(payload.recipientId) || [];
+  if (!history.some((message) => message.id === payload.message.id)) {
+    history.push(payload.message);
+    chatHistoryMap.set(payload.recipientId, history);
+  }
+  if (selectedChatId === payload.recipientId) {
+    appendChatMessage(payload.message);
+  }
 });
 
 socket.on("kicked", () => {
