@@ -928,17 +928,11 @@ function startChatCountdown(room) {
   chatCountdownTimer = setInterval(updateChatTimer, 250);
 }
 
-function showPhasePrompt() {
+function showCleanMainScreen() {
   privateChatScreen.replaceChildren();
   if (!currentAlive) {
     renderSpectatorPanel();
-    return;
   }
-
-  const prompt = document.createElement("p");
-  prompt.className = "phase-prompt";
-  prompt.textContent = "Select a suspect to chat or view the village.";
-  privateChatScreen.append(prompt);
 }
 
 function showChatIntro(room) {
@@ -952,7 +946,7 @@ function showChatIntro(room) {
   chatCountdownTimer = null;
   nightRunId += 1;
   showCinematicScreen(privateChatScreen);
-  showPhasePrompt();
+  showCleanMainScreen();
   updateRoleBanner(currentRole, true);
   renderPhaseSidebar(room);
   sidebarChat.classList.add("phase-ui-visible");
@@ -988,7 +982,7 @@ function showChatPhase(room) {
   phoneChatIcons.classList.remove("hidden");
   chatTimer.classList.remove("hidden");
   if (!selectedChatId) {
-    showPhasePrompt();
+    showCleanMainScreen();
   }
   startChatCountdown(room);
 }
@@ -1001,10 +995,6 @@ function showChatEnded() {
   chatTimer.classList.add("hidden");
   showCinematicScreen(privateChatScreen);
   privateChatScreen.replaceChildren();
-  const placeholder = document.createElement("p");
-  placeholder.className = "phase-placeholder";
-  placeholder.textContent = "The village awakens...";
-  privateChatScreen.append(placeholder);
   gameMain.classList.remove("phase-ending");
   gameMain.classList.add("phase-ended");
 }
@@ -1093,8 +1083,12 @@ function renderPhaseSidebar(room) {
   }
 }
 
-function openPhonePopup() {
+function togglePhonePopup() {
   if (chatLocked || !currentAlive) {
+    return;
+  }
+  if (phoneChatPopup.classList.contains("open")) {
+    closePhonePopup();
     return;
   }
   phonePopupOverlay.classList.remove("hidden");
@@ -1201,6 +1195,12 @@ function renderPrivateChat(recipientId) {
   privateChatScreen.replaceChildren();
   const layout = document.createElement("div");
   layout.className = "private-chat-layout";
+  const header = document.createElement("p");
+  header.className = "private-chat-header";
+  header.textContent =
+    currentRoomSnapshot?.players.find(
+      (player) => player.playerId === recipientId,
+    )?.name || "Private Chat";
   const history = document.createElement("div");
   history.className = "private-chat-history";
   const inputBar = document.createElement("div");
@@ -1223,7 +1223,7 @@ function renderPrivateChat(recipientId) {
     }
   });
   inputBar.append(textarea, sendButton);
-  layout.append(history, inputBar);
+  layout.append(header, history, inputBar);
   privateChatScreen.append(layout);
   chatHistoryElement = history;
   chatInputElement = textarea;
@@ -1268,21 +1268,38 @@ function renderVillageView() {
   const svg = document.createElementNS(svgNamespace, "svg");
   svg.classList.add("village-outline");
   svg.setAttribute("viewBox", "0 0 100 100");
-  const outline = document.createElementNS(svgNamespace, "circle");
-  outline.setAttribute("cx", "50");
-  outline.setAttribute("cy", "50");
-  outline.setAttribute("r", "42");
-  outline.setAttribute("pathLength", "100");
   const playerCount = currentRoomSnapshot?.players.length || 1;
-  const gapPercent = Math.min(7, 72 / playerCount);
-  const segmentPercent = 100 / playerCount - gapPercent;
-  outline.setAttribute(
-    "stroke-dasharray",
-    `${gapPercent} ${segmentPercent}`,
-  );
-  outline.setAttribute("stroke-dashoffset", `${-gapPercent / 2}`);
-  outline.setAttribute("transform", "rotate(-90 50 50)");
-  svg.append(outline);
+  const cx = 50;
+  const cy = 50;
+  const radius = 42;
+  const padDeg = 16;
+  const stepDeg = 360 / playerCount;
+  const polarPoint = (angle) => {
+    const radians = angle * (Math.PI / 180);
+    return {
+      x: cx + radius * Math.cos(radians),
+      y: cy + radius * Math.sin(radians),
+    };
+  };
+
+  for (let index = 0; index < playerCount; index += 1) {
+    const theta = -90 + index * stepDeg;
+    const start = polarPoint(theta + padDeg);
+    const end = polarPoint(theta + stepDeg - padDeg);
+    const path = document.createElementNS(svgNamespace, "path");
+    path.setAttribute(
+      "d",
+      `M ${start.x} ${start.y} A ${radius} ${radius} 0 0 1 ${end.x} ${end.y}`,
+    );
+    path.setAttribute("stroke", "#fff");
+    path.setAttribute("stroke-width", "1.2");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute(
+      "filter",
+      "drop-shadow(0 0 6px rgba(255,255,255,0.8))",
+    );
+    svg.append(path);
+  }
   circle.append(svg);
 
   const players = [...(currentRoomSnapshot?.players || [])].sort(
@@ -1387,10 +1404,11 @@ startGameButton.addEventListener("click", () => {
     }
   });
 
-  chatIconButton.addEventListener("click", openPhonePopup);
-  houseIconButton.addEventListener("click", showVillageView);
-  phonePopupOverlay.addEventListener("click", () => closePhonePopup());
 });
+
+chatIconButton.addEventListener("click", togglePhonePopup);
+houseIconButton.addEventListener("click", showVillageView);
+phonePopupOverlay.addEventListener("click", () => closePhonePopup());
 
 socket.on("connect", () => {
   const storedPlayerId = localStorage.getItem("playerId");
@@ -1509,6 +1527,12 @@ socket.on("night_status", (payload) => {
 socket.on("night_end", () => {
   if (currentRoomSnapshot) {
     showChatIntro(currentRoomSnapshot);
+  }
+});
+
+socket.on("chat_end", (payload) => {
+  if (payload?.killedPlayer) {
+    showToast(`${payload.killedPlayer.name} was killed.`, "error");
   }
 });
 

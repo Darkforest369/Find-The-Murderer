@@ -547,6 +547,42 @@ function endNight(room) {
     return;
   }
 
+  room.state = "CHAT_INTRO";
+  room.chatIntroEndsAt = Date.now() + 1_200;
+  room.chatPhaseEndsAt = null;
+  clearNightStepTimer(room);
+  emitRoomUpdate(room);
+  io.to(room.code).emit("night_end", {
+    state: room.state,
+    killedPlayer: null,
+  });
+  room.chatIntroTimer = setTimeout(
+    () => startChatPhase(room),
+    1_200,
+  );
+}
+
+function startChatPhase(room) {
+  if (!rooms.has(room.code) || room.state !== "CHAT_INTRO") {
+    return;
+  }
+
+  room.chatIntroTimer = null;
+  room.state = "CHAT_PHASE";
+  room.chatPhaseEndsAt = Date.now() + 180_000;
+  room.openChats = {};
+  emitRoomUpdate(room);
+  room.chatEndTimer = setTimeout(
+    () => endChatPhase(room),
+    180_000,
+  );
+}
+
+function endChatPhase(room) {
+  if (!rooms.has(room.code) || room.state !== "CHAT_PHASE") {
+    return;
+  }
+
   const murderer = room.players.find(
     (player) => player.role === "Murderer" && player.alive,
   );
@@ -577,45 +613,12 @@ function endNight(room) {
     }
   }
 
-  room.state = "CHAT_INTRO";
-  room.chatIntroEndsAt = Date.now() + 1_200;
-  room.chatPhaseEndsAt = null;
-  clearNightStepTimer(room);
-  emitRoomUpdate(room);
-  io.to(room.code).emit("night_end", {
-    state: room.state,
-    killedPlayer,
-  });
-  room.chatIntroTimer = setTimeout(
-    () => startChatPhase(room),
-    1_200,
-  );
-}
-
-function startChatPhase(room) {
-  if (!rooms.has(room.code) || room.state !== "CHAT_INTRO") {
-    return;
-  }
-
-  room.chatIntroTimer = null;
-  room.state = "CHAT_PHASE";
-  room.chatPhaseEndsAt = Date.now() + 180_000;
-  room.openChats = {};
-  emitRoomUpdate(room);
-  room.chatEndTimer = setTimeout(
-    () => endChatPhase(room),
-    180_000,
-  );
-}
-
-function endChatPhase(room) {
-  if (!rooms.has(room.code) || room.state !== "CHAT_PHASE") {
-    return;
-  }
-
   room.chatEndTimer = null;
   room.state = "CHAT_ENDED";
   emitRoomUpdate(room);
+  io.to(room.code).emit("chat_end", {
+    killedPlayer,
+  });
 }
 
 function startRoleReveal(room) {

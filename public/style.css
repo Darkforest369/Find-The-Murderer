@@ -1123,6 +1123,7 @@ p {
 }
 
 .phone-icon-button {
+  position: relative;
   display: grid;
   width: 44px;
   height: 44px;
@@ -1131,6 +1132,8 @@ p {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.06);
   cursor: pointer;
+  pointer-events: auto;
+  z-index: 210;
 }
 
 .phone-icon-button img {
@@ -1203,8 +1206,6 @@ p {
   background: rgba(255, 255, 255, 0.07);
 }
 
-.phase-prompt,
-.phase-placeholder,
 .spectator-panel {
   display: grid;
   width: min(94vw, 760px);
@@ -1222,12 +1223,25 @@ p {
   display: grid;
   width: min(94vw, 760px);
   height: min(72vh, 700px);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 18px;
   background: rgba(10, 10, 10, 0.82);
   box-shadow: 0 22px 70px rgba(0, 0, 0, 0.62);
+}
+
+.private-chat-header {
+  margin: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 14px 18px;
+  color: #fff;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(1.45rem, 4vw, 2rem);
+  text-align: center;
+  text-shadow:
+    0 0 8px rgba(255, 255, 255, 0.55),
+    0 0 18px rgba(255, 255, 255, 0.22);
 }
 
 .private-chat-history {
@@ -1318,10 +1332,8 @@ p {
   filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.6));
 }
 
-.village-outline circle {
+.village-outline path {
   fill: none;
-  stroke: #fff;
-  stroke-width: 1.2;
 }
 
 .village-house {
