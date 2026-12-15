@@ -89,6 +89,7 @@ let chatHistoryElement = null;
 let chatInputElement = null;
 let unreadCounts = {};
 let chatCountdownTimer = null;
+let chatCountdownStartTimer = null;
 let chatIntroTimer = null;
 let activeMainView = "none";
 let activeChatPlayerId = null;
@@ -900,10 +901,38 @@ function isPhoneLayout() {
 }
 
 function settleChatTimer() {
+  if (
+    chatTimer.classList.contains("phone-settled") ||
+    chatTimer.classList.contains("desktop-settled")
+  ) {
+    return;
+  }
+  const phoneLayout = isPhoneLayout();
+  const startRect = phoneLayout
+    ? chatTimer.getBoundingClientRect()
+    : null;
   chatTimer.classList.remove("intro");
   chatTimer.classList.add(
-    isPhoneLayout() ? "phone-settled" : "desktop-settled",
+    phoneLayout ? "phone-settled" : "desktop-settled",
   );
+  if (phoneLayout) {
+    const finalRect = chatTimer.getBoundingClientRect();
+    const deltaX = startRect.left - finalRect.left;
+    const deltaY = startRect.top - finalRect.top;
+    chatTimer.getAnimations?.().forEach((animation) => {
+      animation.cancel();
+    });
+    chatTimer.animate(
+      [
+        { transform: `translate(${deltaX}px, ${deltaY}px)` },
+        { transform: "translate(0, 0)" },
+      ],
+      {
+        duration: 2_400,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+    );
+  }
 }
 
 function updateChatTimer() {
@@ -927,8 +956,13 @@ function startChatCountdown(room) {
   syncServerTime(room.serverNow);
   settleChatTimer();
   clearInterval(chatCountdownTimer);
-  updateChatTimer();
-  chatCountdownTimer = setInterval(updateChatTimer, 250);
+  chatCountdownTimer = null;
+  clearTimeout(chatCountdownStartTimer);
+  chatCountdownStartTimer = setTimeout(() => {
+    chatCountdownStartTimer = null;
+    updateChatTimer();
+    chatCountdownTimer = setInterval(updateChatTimer, 250);
+  }, 2_400);
 }
 
 function showCleanMainScreen() {
@@ -949,6 +983,8 @@ function showChatIntro(room) {
   chatInputElement = null;
   clearInterval(chatCountdownTimer);
   chatCountdownTimer = null;
+  clearTimeout(chatCountdownStartTimer);
+  chatCountdownStartTimer = null;
   nightRunId += 1;
   showCinematicScreen(privateChatScreen);
   showCleanMainScreen();
@@ -1003,6 +1039,8 @@ function showChatEnded() {
   chatLocked = true;
   clearInterval(chatCountdownTimer);
   chatCountdownTimer = null;
+  clearTimeout(chatCountdownStartTimer);
+  chatCountdownStartTimer = null;
   clearTimeout(chatIntroTimer);
   chatTimer.classList.add("hidden");
   showCinematicScreen(privateChatScreen);
@@ -1317,11 +1355,20 @@ function renderVillageView() {
   const svgNamespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(svgNamespace, "svg");
   svg.classList.add("village-outline");
-  svg.setAttribute("viewBox", "0 0 100 100");
   const playerCount = currentRoomSnapshot?.players.length || 1;
-  const cx = 50;
-  const cy = 50;
-  const radius = 42;
+  const phoneLayout = isPhoneLayout();
+  const availableWidth = view.clientWidth || privateChatScreen.clientWidth || 320;
+  const availableHeight =
+    view.clientHeight || privateChatScreen.clientHeight || 568;
+  const radius =
+    Math.min(availableWidth, availableHeight) *
+    (phoneLayout ? 0.28 : 0.32);
+  const circleSize = radius * 2;
+  const cx = circleSize / 2;
+  const cy = circleSize / 2;
+  circle.style.width = `${circleSize}px`;
+  circle.style.height = `${circleSize}px`;
+  svg.setAttribute("viewBox", `0 0 ${circleSize} ${circleSize}`);
   const padDeg = 16;
   const stepDeg = 360 / playerCount;
   const polarPoint = (angle) => {
@@ -1361,12 +1408,12 @@ function renderVillageView() {
     house.className = "village-house";
     house.classList.toggle("village-house-own", player.playerId === currentPlayerId);
     house.classList.toggle("village-house-dead", player.alive === false);
-    house.style.left = `${50 + Math.cos(angle) * 42}%`;
-    house.style.top = `${50 + Math.sin(angle) * 42}%`;
+    house.style.left = `${cx + Math.cos(angle) * radius}px`;
+    house.style.top = `${cy + Math.sin(angle) * radius}px`;
     const name = document.createElement("span");
     name.className = "village-house-name";
     name.textContent = player.name;
-    const houseRadius = 26;
+    const houseRadius = phoneLayout ? 13 : 26;
     const labelRadius = radius + houseRadius + 32;
     const labelOffset =
       labelRadius -
@@ -1653,3 +1700,9 @@ socket.on("roomClosed", () => {
 });
 
 configureSetup();
+
+window.addEventListener("resize", () => {
+  if (activeMainView === "village") {
+    renderVillageView();
+  }
+});

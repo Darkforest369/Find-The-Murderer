@@ -995,12 +995,12 @@ p {
     0 0 12px rgba(255, 255, 255, 0.5),
     0 0 28px rgba(255, 255, 255, 0.2);
   transition:
-    top 1200ms cubic-bezier(0.22, 1, 0.36, 1),
-    right 1200ms cubic-bezier(0.22, 1, 0.36, 1),
-    bottom 1200ms cubic-bezier(0.22, 1, 0.36, 1),
-    left 1200ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 1200ms cubic-bezier(0.22, 1, 0.36, 1),
-    font-size 1200ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 2400ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 2400ms cubic-bezier(0.22, 1, 0.36, 1),
+    bottom 2400ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 2400ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 2400ms cubic-bezier(0.22, 1, 0.36, 1),
+    font-size 2400ms cubic-bezier(0.22, 1, 0.36, 1),
     color 180ms ease,
     text-shadow 180ms ease;
 }
@@ -1040,7 +1040,7 @@ p {
   display: flex;
   flex-direction: column;
   opacity: 0;
-  transition: opacity 1200ms ease;
+  transition: opacity 2400ms ease;
 }
 
 .sidebar-chat.phase-ui-visible {
@@ -1401,9 +1401,10 @@ p {
 }
 
 .village-house-own img {
-  filter:
-    drop-shadow(0 0 5px #fff)
-    drop-shadow(0 0 14px rgba(255, 255, 255, 0.8));
+  filter: none;
+  box-shadow:
+    0 0 5px #fff,
+    0 0 14px rgba(255, 255, 255, 0.8);
 }
 
 .village-house-dead::after {
@@ -1679,8 +1680,20 @@ p {
   }
 
   .village-circle {
+    width: min(72vw, 55vh, 360px);
+    max-width: 100%;
     margin-left: auto;
     margin-right: auto;
+  }
+
+  .village-house {
+    width: 40px;
+    font-size: clamp(0.75rem, 3.2vw, 0.95rem);
+  }
+
+  .village-house img {
+    width: 26px;
+    height: 26px;
   }
 
   .role-wheel-item {

@@ -548,7 +548,7 @@ function endNight(room) {
   }
 
   room.state = "CHAT_INTRO";
-  room.chatIntroEndsAt = Date.now() + 1_200;
+  room.chatIntroEndsAt = Date.now() + 2_400;
   room.chatPhaseEndsAt = null;
   clearNightStepTimer(room);
   emitRoomUpdate(room);
@@ -558,7 +558,7 @@ function endNight(room) {
   });
   room.chatIntroTimer = setTimeout(
     () => startChatPhase(room),
-    1_200,
+    2_400,
   );
 }
 
