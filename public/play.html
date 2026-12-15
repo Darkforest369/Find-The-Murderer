@@ -114,6 +114,11 @@
                   aria-label="Open private chats"
                 >
                   <img src="/chat_icon.png" alt="" />
+                  <span
+                    id="phone-chat-unread"
+                    class="phone-chat-unread hidden"
+                    aria-hidden="true"
+                  ></span>
                 </button>
                 <button
                   id="house-icon-button"
@@ -125,6 +130,7 @@
                 </button>
               </div>
             </div>
+            <div id="chat-timer" class="chat-timer hidden">3:00</div>
           </aside>
 
           <main id="game-main" class="game-main">
@@ -151,7 +157,6 @@
             </div>
 
             <div id="private-chat-screen" class="cinematic-screen hidden"></div>
-            <div id="chat-timer" class="chat-timer hidden">3:00</div>
           </main>
         </div>
         <div id="phone-popup-overlay" class="phone-popup-overlay hidden"></div>

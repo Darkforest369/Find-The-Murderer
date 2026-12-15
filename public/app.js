@@ -42,6 +42,7 @@ const sidebarChat = document.querySelector("#sidebar-chat");
 const desktopChatList = document.querySelector("#desktop-chat-list");
 const phoneChatIcons = document.querySelector("#phone-chat-icons");
 const chatIconButton = document.querySelector("#chat-icon-button");
+const phoneChatUnread = document.querySelector("#phone-chat-unread");
 const houseIconButton = document.querySelector("#house-icon-button");
 const phoneChatPopup = document.querySelector("#phone-chat-popup");
 const phonePopupOverlay = document.querySelector("#phone-popup-overlay");
@@ -1078,9 +1079,19 @@ function renderPhaseSidebar(room) {
   desktopChatList.append(villageSection);
   houseIconButton.disabled = chatLocked;
   chatIconButton.disabled = chatLocked || !currentAlive;
+  updatePhoneUnreadBadge();
   if (me) {
     currentAlive = me.alive !== false;
   }
+}
+
+function updatePhoneUnreadBadge() {
+  const totalUnread = Object.values(unreadCounts).reduce(
+    (total, count) => total + (Number(count) || 0),
+    0,
+  );
+  phoneChatUnread.textContent = String(totalUnread);
+  phoneChatUnread.classList.toggle("hidden", totalUnread <= 0);
 }
 
 function togglePhonePopup() {
@@ -1338,6 +1349,9 @@ function renderVillageView() {
     const name = document.createElement("span");
     name.className = "village-house-name";
     name.textContent = player.name;
+    const labelOffset = 34;
+    name.style.transform =
+      `translate(-50%, -50%) translate(${Math.cos(angle) * labelOffset}px, ${Math.sin(angle) * labelOffset}px)`;
     const image = document.createElement("img");
     image.src = "/house_circle.png";
     image.alt = "";
@@ -1560,6 +1574,7 @@ socket.on("chat_end", (payload) => {
 
 socket.on("private_unread", (payload) => {
   unreadCounts = payload?.unreadCounts || {};
+  updatePhoneUnreadBadge();
   if (currentRoomSnapshot) {
     renderPhaseSidebar(currentRoomSnapshot);
   }
@@ -1579,6 +1594,7 @@ socket.on("private_chat_state", (payload) => {
   });
   chatHistoryMap.set(payload.recipientId, merged);
   unreadCounts = payload.unreadCounts || unreadCounts;
+  updatePhoneUnreadBadge();
   if (selectedChatId === payload.recipientId) {
     renderPrivateChat(payload.recipientId);
   }
