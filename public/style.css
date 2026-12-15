@@ -169,7 +169,17 @@ p {
 }
 
 .button-primary {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  border-radius: 12px;
+  overflow: hidden;
   background: linear-gradient(135deg, var(--blood-bright), var(--blood-dark));
+  background-color: transparent;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-clip: border-box;
+  box-sizing: border-box;
   box-shadow: 0 12px 34px rgba(159, 23, 36, 0.24);
 }
 
@@ -1369,6 +1379,8 @@ p {
   transform: translate(-50%, -50%);
   place-items: center;
   color: #fff;
+  background: transparent !important;
+  box-shadow: none;
   font-family: "Cormorant Garamond", Georgia, serif;
   font-size: 0.92rem;
   text-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
@@ -1379,7 +1391,8 @@ p {
   width: 52px;
   height: 52px;
   opacity: 1;
-  background: transparent;
+  background: transparent !important;
+  box-shadow: none;
   filter: none;
   object-fit: contain;
   overflow: visible;
@@ -1391,9 +1404,11 @@ p {
   left: 50%;
   bottom: auto;
   width: 110px;
-  padding: 2px 5px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.72);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
   text-align: center;
   text-shadow:
     0 0 8px rgba(255, 255, 255, 0.55),
@@ -1401,10 +1416,9 @@ p {
 }
 
 .village-house-own img {
-  filter: none;
-  box-shadow:
-    0 0 5px #fff,
-    0 0 14px rgba(255, 255, 255, 0.8);
+  filter:
+    drop-shadow(0 0 8px rgba(255, 255, 255, 0.95))
+    drop-shadow(0 0 16px rgba(255, 255, 255, 0.6));
 }
 
 .village-house-dead::after {
