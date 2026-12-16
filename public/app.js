@@ -4,6 +4,7 @@ const setupScreen = document.querySelector("#setup-screen");
 const lobbyScreen = document.querySelector("#lobby-screen");
 const gameScreen = document.querySelector("#game-screen");
 const gameMain = document.querySelector("#game-main");
+const appShell = document.querySelector("#app");
 const setupForm = document.querySelector("#setup-form");
 const setupTitle = document.querySelector("#setup-title");
 const setupDescription = document.querySelector("#setup-description");
@@ -126,6 +127,7 @@ function configureSetup() {
 }
 
 function showScreen(screen) {
+  appShell.classList.toggle("setup-screen-active", screen === setupScreen);
   [setupScreen, lobbyScreen, gameScreen].forEach((element) => {
     element.classList.toggle("hidden", element !== screen);
   });
@@ -266,7 +268,18 @@ function updatePlayerBanner(room) {
   );
   currentPlayerName = me?.name || currentPlayerName;
   currentIsHost = Boolean(me?.isHost);
-  currentRole = normalizeRole(me?.role || currentRole);
+  if (room.state === "LOBBY") {
+    currentRole = "";
+  } else if (roleNames.includes(me?.role)) {
+    currentRole = me.role;
+  }
+  if (
+    room.state !== "LOBBY" &&
+    room.state !== "ROLE_REVEAL" &&
+    roleNames.includes(currentRole)
+  ) {
+    updateRoleBanner(currentRole, true);
+  }
   currentAlive = me?.alive !== false;
   bannerRoomCode.textContent = room.code;
   bannerPlayerName.textContent = currentPlayerName;
@@ -389,16 +402,15 @@ function normalizeRole(role) {
 }
 
 function updateRoleBanner(role, revealed) {
-  if (!revealed) {
+  if (!revealed || !roleNames.includes(role)) {
     sidebarRole.classList.add("hidden");
     sidebarRole.textContent = "";
     return;
   }
 
-  const resolvedRole = normalizeRole(role);
-  setRoleText(sidebarRole, resolvedRole);
+  setRoleText(sidebarRole, role);
   sidebarRole.classList.add("sidebar-role");
-  sidebarRole.textContent = resolvedRole;
+  sidebarRole.textContent = role;
   sidebarRole.classList.remove("hidden");
 }
 
@@ -728,6 +740,7 @@ function showMurdererAction(poisoned = currentPoisoned) {
 
 function showActionPanel(role, payload) {
   actionPanel.classList.remove("hidden");
+  actionPanel.classList.remove("undertaker-info-panel");
   actionTitle.classList.remove("undertaker-info-lines");
   actionPanel.classList.remove("slide-up");
   void actionPanel.offsetWidth;
@@ -759,6 +772,7 @@ function showActionPanel(role, payload) {
 function showInfoPanel(info) {
   if (!info) {
     actionPanel.classList.add("hidden");
+    actionPanel.classList.remove("undertaker-info-panel");
     return;
   }
 
@@ -766,6 +780,10 @@ function showInfoPanel(info) {
   actionPanel.classList.remove("slide-up");
   void actionPanel.offsetWidth;
   actionPanel.classList.add("slide-up");
+  actionPanel.classList.toggle(
+    "undertaker-info-panel",
+    info.label === "Undertaker",
+  );
   actionTitle.textContent = `${info.label}: ${info.value}`;
   actionTitle.classList.remove("undertaker-info-lines");
   actionWarning.classList.add("hidden");
@@ -906,7 +924,9 @@ function startNightSequence(payload, immediate = false) {
 
   nightRunId += 1;
   const runId = nightRunId;
-  currentRole = normalizeRole(payload.role);
+  if (roleNames.includes(payload.role)) {
+    currentRole = payload.role;
+  }
   updateRoleBanner(currentRole, true);
   currentPoisoned = payload.poisoned;
   currentNightPlayers = payload.alivePlayers;
@@ -1005,8 +1025,8 @@ function startPhaseCountdownIfReady() {
       if (currentRoomSnapshot.state === "CHAT_PHASE") {
         endChatPhase();
       } else {
-        showPhaseBlackout();
         chatLocked = true;
+        showPhaseBlackout();
       }
     }
   };
@@ -1181,9 +1201,20 @@ function beginTimerMove(room, family, durationMs, startAt, animate) {
 }
 
 function showPhaseBlackout() {
+  chatLocked = true;
+  const shouldFade = phaseOverlay.classList.contains("hidden");
   chatTimer.classList.add("hidden");
   phaseOverlayContent.replaceChildren();
+  if (shouldFade) {
+    phaseOverlay.classList.add("phase-blackout-entering");
+  }
   phaseOverlay.classList.remove("hidden");
+  if (shouldFade) {
+    void phaseOverlay.offsetWidth;
+    requestAnimationFrame(() => {
+      phaseOverlay.classList.remove("phase-blackout-entering");
+    });
+  }
   gameScreen.classList.remove("voting-mode");
   sidebarChat.classList.remove("phase-ui-visible");
   toastContainer.classList.add("hidden");
@@ -2236,6 +2267,13 @@ socket.on("connect", () => {
           redirectWithPendingToast(
             result?.error || "Unable to reconnect.",
           );
+        } else {
+          const me = result.room?.players?.find(
+            (player) => player.playerId === storedPlayerId,
+          );
+          if (roleNames.includes(me?.role)) {
+            currentRole = me.role;
+          }
         }
       },
     );

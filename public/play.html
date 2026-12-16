@@ -26,50 +26,52 @@
     </div>
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-    <main id="app" class="play-shell">
-      <a class="brand-link" href="/">Find the Murderer</a>
+    <main id="app" class="play-shell setup-screen-active">
+      <div class="setup-content">
+        <a class="brand-link" href="/">Find the Murderer</a>
 
-      <section id="setup-screen" class="panel setup-panel">
-        <div class="setup-heading">
-          <p class="eyebrow">Enter the mystery</p>
-          <h1 id="setup-title">Host a Game</h1>
-          <p id="setup-description">
-            Create a room and invite your suspects.
-          </p>
-        </div>
-
-        <form id="setup-form" class="setup-form">
-          <label for="player-name">Your name</label>
-          <input
-            id="player-name"
-            name="name"
-            type="text"
-            maxlength="10"
-            autocomplete="nickname"
-            placeholder="Enter your name"
-            required
-          />
-
-          <div id="room-code-field" class="form-field hidden">
-            <label for="room-code">4-letter room code</label>
-            <input
-              id="room-code"
-              name="code"
-              type="text"
-              maxlength="4"
-              autocomplete="off"
-              autocapitalize="characters"
-              placeholder="ABCD"
-            />
+        <section id="setup-screen" class="panel setup-panel">
+          <div class="setup-heading">
+            <p class="eyebrow">Enter the mystery</p>
+            <h1 id="setup-title">Host a Game</h1>
+            <p id="setup-description">
+              Create a room and invite your suspects.
+            </p>
           </div>
 
-          <button id="submit-button" class="button button-primary" type="submit">
-            Create Room
-          </button>
-        </form>
+          <form id="setup-form" class="setup-form">
+            <label for="player-name">Your name</label>
+            <input
+              id="player-name"
+              name="name"
+              type="text"
+              maxlength="10"
+              autocomplete="nickname"
+              placeholder="Enter your name"
+              required
+            />
 
-        <a id="back-home-link" class="text-link" href="/">Back to Home</a>
-      </section>
+            <div id="room-code-field" class="form-field hidden">
+              <label for="room-code">4-letter room code</label>
+              <input
+                id="room-code"
+                name="code"
+                type="text"
+                maxlength="4"
+                autocomplete="off"
+                autocapitalize="characters"
+                placeholder="ABCD"
+              />
+            </div>
+
+            <button id="submit-button" class="button button-primary" type="submit">
+              Create Room
+            </button>
+          </form>
+
+          <a id="back-home-link" class="text-link" href="/">Back to Home</a>
+        </section>
+      </div>
 
       <section id="lobby-screen" class="panel lobby-panel hidden">
         <div class="lobby-header">

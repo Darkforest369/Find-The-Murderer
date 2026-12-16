@@ -1038,14 +1038,6 @@ p {
   font-size: 2.6rem;
 }
 
-#game-screen.voting-mode .game-layout {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-#game-screen.voting-mode .game-sidebar {
-  display: none;
-}
-
 #game-screen.voting-mode #private-chat-screen {
   transition: opacity 300ms ease;
 }
@@ -1063,6 +1055,12 @@ p {
   display: grid;
   place-items: center;
   background: #000;
+  opacity: 1;
+  transition: opacity 450ms ease-out;
+}
+
+.phase-overlay.phase-blackout-entering {
+  opacity: 0;
 }
 
 .phase-overlay-content {
@@ -1115,13 +1113,14 @@ p {
 
 .voting-layout {
   display: flex;
-  width: min(94vw, 760px);
+  width: min(94%, 760px);
   max-height: 100%;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 24px;
   overflow-y: auto;
+  margin: 0 auto;
   padding: 24px 12px 110px;
 }
 
@@ -1675,14 +1674,43 @@ p {
     padding: 0 16px;
   }
 
+  .setup-content {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  #app.setup-screen-active {
+    padding: 0;
+  }
+
+  #app.setup-screen-active .setup-content {
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+
   .brand-link {
     padding: 12px 0 0;
+  }
+
+  #app.setup-screen-active .brand-link {
+    display: block;
+    width: 100%;
+    text-align: right;
   }
 
   .setup-panel {
     width: 100%;
     max-width: 420px;
     margin: 0 auto;
+  }
+
+  #app.setup-screen-active .setup-panel {
+    max-width: none;
+    margin: 0;
   }
 
   .title-lockup {
@@ -1856,6 +1884,21 @@ p {
   .phase-overlay-content {
     gap: 18px;
     padding: 18px;
+  }
+
+  .action-panel.undertaker-info-panel {
+    width: min(98vw, 620px);
+    padding: 14px 8px;
+  }
+
+  .undertaker-info-lines {
+    width: 100%;
+    font-size: clamp(0.68rem, 3.2vw, 1.1rem);
+  }
+
+  .undertaker-info-line {
+    width: 100%;
+    white-space: nowrap;
   }
 
   .private-chat-layout,

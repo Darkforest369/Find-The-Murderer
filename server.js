@@ -24,6 +24,11 @@ const ROLE_NAMES = [
 const EVIL_ROLES = new Set(["Murderer", "Poisoner"]);
 const TIMER_FADE_IN_MS = 250;
 const TIMER_HOLD_MS = 2_000;
+const BLACKOUT_FADE_MS = 450;
+const BLACKOUT_HOLD_MS = 2_000;
+const BLACKOUT_RESOLUTION_DELAY_MS =
+  BLACKOUT_FADE_MS + BLACKOUT_HOLD_MS;
+const UNDERTAKER_INFO_WAIT_MS = 6_000;
 
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -99,7 +104,7 @@ function clearRoomTimers(room) {
   });
 }
 
-function roomSnapshot(room) {
+function roomSnapshot(room, viewerPlayerId = null) {
   const nightState = room.nightState
     ? {
         ...room.nightState,
@@ -148,6 +153,7 @@ function roomSnapshot(room) {
         isDisconnected,
         alive,
         poisoned,
+        role,
         houseNumber,
       }) => ({
         playerId,
@@ -156,6 +162,7 @@ function roomSnapshot(room) {
         isDisconnected,
         alive,
         poisoned,
+        ...(playerId === viewerPlayerId ? { role: role ?? null } : {}),
         houseNumber,
       }),
     ),
@@ -163,7 +170,18 @@ function roomSnapshot(room) {
 }
 
 function emitRoomUpdate(room) {
-  io.to(room.code).emit("room_update", roomSnapshot(room));
+  room.players.forEach((player) => {
+    if (player.isDisconnected) {
+      return;
+    }
+    const targetSocket = io.sockets.sockets.get(player.socketId);
+    if (targetSocket?.id === player.socketId) {
+      targetSocket.emit(
+        "room_update",
+        roomSnapshot(room, player.playerId),
+      );
+    }
+  });
 }
 
 function activeRoles(room) {
@@ -512,13 +530,18 @@ function markNightLineTyped(room) {
     return;
   }
 
+  const missingActionRole =
+    step.role &&
+    !activeRoles(room).has(step.role) &&
+    step.kind === "action";
   const delayMs =
-    (step.role && !activeRoles(room).has(step.role) &&
-      step.kind === "action") || poisonedMurderer
-      ? 5_000 + Math.floor(Math.random() * 2_001)
-      : step.kind === "info" && !step.role
-        ? 4_000
-        : 3_000;
+    step.role === "Undertaker"
+      ? UNDERTAKER_INFO_WAIT_MS
+      : missingActionRole || poisonedMurderer
+        ? 5_000 + Math.floor(Math.random() * 2_001)
+        : step.kind === "info" && !step.role
+          ? 4_000
+          : 3_000;
   room.nightTimer = setTimeout(
     () => advanceNightSequence(room),
     delayMs,
@@ -774,7 +797,7 @@ function startNightAnnouncement(room) {
         ? { playerId: killedPlayer.playerId, name: killedPlayer.name }
         : null,
     }, () => startGlobalIntro(room));
-  }, 2_000);
+  }, BLACKOUT_RESOLUTION_DELAY_MS);
 }
 
 function endGlobalChat(room) {
@@ -789,7 +812,7 @@ function endGlobalChat(room) {
     room.state = "VOTING_PROMPT";
     emitRoomUpdate(room);
     beginPresentation(room, "voting_prompt", {}, () => startVotingIntro(room));
-  }, 2_000);
+  }, BLACKOUT_RESOLUTION_DELAY_MS);
 }
 
 function endVoting(room) {
@@ -859,7 +882,7 @@ function endVoting(room) {
       emitRoomUpdate(room);
       beginPresentation(room, "game_continues", {}, () => startNight(room));
     });
-  }, 2_000);
+  }, BLACKOUT_RESOLUTION_DELAY_MS);
 }
 
 function endNight(room) {
@@ -1092,7 +1115,12 @@ io.on("connection", (socket) => {
     rooms.set(code, room);
     socketRooms.set(socket.id, code);
     socket.join(code);
-    acknowledge({ ok: true, code, playerId });
+    acknowledge({
+      ok: true,
+      code,
+      playerId,
+      room: roomSnapshot(room, playerId),
+    });
     emitRoomUpdate(room);
   });
 
@@ -1150,7 +1178,12 @@ io.on("connection", (socket) => {
     });
     socketRooms.set(socket.id, code);
     socket.join(code);
-    acknowledge({ ok: true, code, playerId });
+    acknowledge({
+      ok: true,
+      code,
+      playerId,
+      room: roomSnapshot(room, playerId),
+    });
     emitRoomUpdate(room);
   });
 
@@ -1175,7 +1208,12 @@ io.on("connection", (socket) => {
     player.isDisconnected = false;
     socketRooms.set(socket.id, code);
     socket.join(code);
-    acknowledge({ ok: true, code, playerId });
+    acknowledge({
+      ok: true,
+      code,
+      playerId,
+      room: roomSnapshot(room, playerId),
+    });
     emitRoomUpdate(room);
 
     if (room.state === "ROLE_REVEAL") {
@@ -1210,7 +1248,7 @@ io.on("connection", (socket) => {
 
     acknowledge({
       ok: true,
-      room: roomSnapshot(room),
+      room: roomSnapshot(room, player.playerId),
       nightState:
         room.state === "NIGHT_PHASE"
           ? {
