@@ -85,14 +85,17 @@ function assignRoles(players) {
 
 function clearRoomTimers(room) {
   clearNightStepTimer(room);
-  if (room.chatIntroTimer) {
-    clearTimeout(room.chatIntroTimer);
-    room.chatIntroTimer = null;
-  }
-  if (room.chatEndTimer) {
-    clearTimeout(room.chatEndTimer);
-    room.chatEndTimer = null;
-  }
+  [
+    "chatIntroTimer",
+    "phaseTimer",
+    "phaseResolveTimer",
+    "presentationTimer",
+  ].forEach((timerName) => {
+    if (room[timerName]) {
+      clearTimeout(room[timerName]);
+      room[timerName] = null;
+    }
+  });
 }
 
 function roomSnapshot(room) {
@@ -102,7 +105,7 @@ function roomSnapshot(room) {
         elapsedMs: room.nightState.startedAt
           ? Date.now() - room.nightState.startedAt
           : 0,
-      }
+    }
     : null;
 
   return {
@@ -113,6 +116,23 @@ function roomSnapshot(room) {
     serverNow: Date.now(),
     chatIntroEndsAt: room.chatIntroEndsAt || null,
     chatPhaseEndsAt: room.chatPhaseEndsAt || null,
+    globalIntroEndsAt: room.globalIntroEndsAt || null,
+    globalPhaseEndsAt: room.globalPhaseEndsAt || null,
+    votingIntroEndsAt: room.votingIntroEndsAt || null,
+    votingPhaseEndsAt: room.votingPhaseEndsAt || null,
+    presentation: room.presentation
+      ? {
+          id: room.presentation.id,
+          type: room.presentation.type,
+          payload: room.presentation.payload,
+        }
+      : null,
+    phaseTransition: room.phaseTransition
+      ? {
+          id: room.phaseTransition.id,
+          family: room.phaseTransition.family,
+        }
+      : null,
     nightState,
     stepIndex: nightState?.stepIndex ?? null,
     currentLine: nightState?.currentLine ?? null,
@@ -123,7 +143,6 @@ function roomSnapshot(room) {
         name,
         isHost,
         isDisconnected,
-        role,
         alive,
         poisoned,
         houseNumber,
@@ -132,7 +151,6 @@ function roomSnapshot(room) {
         name,
         isHost,
         isDisconnected,
-        role,
         alive,
         poisoned,
         houseNumber,
@@ -148,7 +166,7 @@ function emitRoomUpdate(room) {
 function activeRoles(room) {
   return new Set(
     room.players
-      .filter((player) => !player.isDisconnected)
+      .filter((player) => !player.isDisconnected && player.alive)
       .map((player) => player.role),
   );
 }
@@ -235,10 +253,9 @@ function buildNightSequence(room) {
 function alivePlayers(room) {
   return room.players
     .filter((player) => player.alive)
-    .map(({ playerId, name, role }) => ({
+    .map(({ playerId, name }) => ({
       playerId,
       name,
-      role,
     }));
 }
 
@@ -294,16 +311,14 @@ function getNightStepInfo(room, player, step) {
     };
   }
   if (step?.role === "Undertaker" && player.role === "Undertaker") {
-    const executed = getPlayer(
-      room,
-      room.nightActions.murderTargetId,
-    );
     return {
       label: "Undertaker",
-      value: executed
-        ? `The executed player was a ${executed.role}`
-        : "No player was executed",
-      role: executed?.role,
+      lines: room.undertakerDeaths.map((deadPlayer) => ({
+        name: deadPlayer.name,
+        role: player.poisoned
+          ? wrongRole(deadPlayer.role)
+          : deadPlayer.role,
+      })),
     };
   }
   return null;
@@ -444,8 +459,6 @@ function scheduleNightStep(room) {
   const murderer = room.players.find(
     (player) => player.role === "Murderer" && player.alive,
   );
-  const roleIsMissing =
-    step.role && !activeRoles(room).has(step.role);
   const poisonedMurderer =
     step.role === "Murderer" && Boolean(murderer?.poisoned);
   const shouldWaitForAction =
@@ -522,12 +535,19 @@ function scheduleNightActionAdvance(room) {
 }
 
 function startNight(room) {
-  if (!rooms.has(room.code) || room.state !== "ROLE_REVEAL") {
+  if (
+    !rooms.has(room.code) ||
+    !["ROLE_REVEAL", "ROUND_TRANSITION"].includes(room.state)
+  ) {
     return;
   }
 
   room.state = "NIGHT_PHASE";
   room.round += 1;
+  room.players.forEach((player) => {
+    player.poisoned = false;
+  });
+  room.undertakerDeaths = room.newlyDead.splice(0);
   room.nightActions = {
     poisonTargetId: null,
     murderTargetId: null,
@@ -542,83 +562,289 @@ function startNight(room) {
   scheduleNightStep(room);
 }
 
+function beginPresentation(room, type, payload, onComplete) {
+  const presentation = {
+    id: randomUUID(),
+    type,
+    payload,
+    pending: new Set(
+      room.players
+        .filter((player) => player.alive && !player.isDisconnected)
+        .map((player) => player.playerId),
+    ),
+    onComplete,
+  };
+  room.presentation = presentation;
+  emitRoomUpdate(room);
+  io.to(room.code).emit("presentation", {
+    id: presentation.id,
+    type,
+    payload,
+  });
+  clearTimeout(room.presentationTimer);
+  room.presentationTimer = setTimeout(
+    () => finishPresentation(room, presentation.id),
+    15_000,
+  );
+  if (presentation.pending.size === 0) {
+    finishPresentation(room, presentation.id);
+  }
+}
+
+function finishPresentation(room, presentationId) {
+  if (room.presentation?.id !== presentationId) {
+    return;
+  }
+  clearTimeout(room.presentationTimer);
+  room.presentationTimer = null;
+  const onComplete = room.presentation.onComplete;
+  room.presentation = null;
+  onComplete();
+}
+
+function releasePlayerFromWaits(room, playerId) {
+  if (room.presentation) {
+    room.presentation.pending.delete(playerId);
+    if (room.presentation.pending.size === 0) {
+      finishPresentation(room, room.presentation.id);
+    }
+  }
+  if (room.phaseTransition) {
+    room.phaseTransition.pending.delete(playerId);
+    if (room.phaseTransition.pending.size === 0) {
+      finishTimerIntro(room, room.phaseTransition.id);
+    }
+  }
+}
+
+function emitCurrentPresentation(room, player) {
+  if (!room.presentation) {
+    return;
+  }
+  io.to(player.socketId).emit("presentation", {
+    id: room.presentation.id,
+    type: room.presentation.type,
+    payload: room.presentation.payload,
+  });
+}
+
+function beginTimerIntro(room, state, family, durationMs) {
+  room.state = state;
+  if (family === "private") {
+    room.chatIntroEndsAt = null;
+    room.chatPhaseEndsAt = null;
+  } else if (family === "global") {
+    room.globalIntroEndsAt = null;
+    room.globalPhaseEndsAt = null;
+  } else {
+    room.votingIntroEndsAt = null;
+    room.votingPhaseEndsAt = null;
+  }
+  room.phaseTransition = {
+    id: randomUUID(),
+    family,
+    durationMs,
+    pending: new Set(
+      room.players
+        .filter((player) => player.alive && !player.isDisconnected)
+        .map((player) => player.playerId),
+    ),
+  };
+  emitRoomUpdate(room);
+  if (room.phaseTransition.pending.size === 0) {
+    finishTimerIntro(room, room.phaseTransition.id);
+  }
+}
+
+function finishTimerIntro(room, transitionId) {
+  const transition = room.phaseTransition;
+  if (!transition || transition.id !== transitionId) {
+    return;
+  }
+  const startedAt = Date.now();
+  room.phaseTransition = null;
+  if (transition.family === "private") {
+    room.chatIntroEndsAt = startedAt;
+    room.chatPhaseEndsAt = startedAt + transition.durationMs;
+    room.state = "CHAT_PHASE";
+    room.openChats = {};
+  } else if (transition.family === "global") {
+    room.globalIntroEndsAt = startedAt;
+    room.globalPhaseEndsAt = startedAt + transition.durationMs;
+    room.state = "GLOBAL_CHAT_PHASE";
+  } else {
+    room.votingIntroEndsAt = startedAt;
+    room.votingPhaseEndsAt = startedAt + transition.durationMs;
+    room.state = "VOTING_PHASE";
+  }
+  emitRoomUpdate(room);
+  room.phaseTimer = setTimeout(
+    () => {
+      if (transition.family === "private") {
+        startNightAnnouncement(room);
+      } else if (transition.family === "global") {
+        endGlobalChat(room);
+      } else {
+        endVoting(room);
+      }
+    },
+    Math.max(0, startedAt + transition.durationMs - Date.now()),
+  );
+}
+
+function startGlobalIntro(room) {
+  room.globalMessages = [];
+  room.globalUnread = {};
+  room.globalOpen = {};
+  beginTimerIntro(room, "GLOBAL_CHAT_INTRO", "global", 120_000);
+}
+
+function startVotingIntro(room) {
+  room.votes = {};
+  beginTimerIntro(room, "VOTING_INTRO", "voting", 30_000);
+}
+
+function startNightAnnouncement(room) {
+  room.state = "MORNING_BLACKOUT";
+  room.presentation = null;
+  clearTimeout(room.phaseTimer);
+  room.phaseTimer = null;
+  emitRoomUpdate(room);
+  room.phaseResolveTimer = setTimeout(() => {
+    const murderer = room.players.find(
+      (player) => player.role === "Murderer" && player.alive,
+    );
+    const guardian = room.players.find(
+      (player) => player.role === "Guardian" && player.alive,
+    );
+    const murderTarget = getPlayer(room, room.nightActions.murderTargetId);
+    let killedPlayer = null;
+
+    if (
+      murderer &&
+      !murderer.poisoned &&
+      murderTarget &&
+      murderTarget.alive &&
+      murderTarget.playerId !== murderer.playerId
+    ) {
+      const wasProtected =
+        guardian &&
+        !guardian.poisoned &&
+        room.nightActions.guardianTargetId === murderTarget.playerId;
+      if (!wasProtected) {
+        murderTarget.alive = false;
+        killedPlayer = {
+          playerId: murderTarget.playerId,
+          name: murderTarget.name,
+          role: murderTarget.role,
+        };
+        room.newlyDead.push(killedPlayer);
+      }
+    }
+
+    room.morningAnnouncement = { killedPlayer };
+    room.state = "MORNING_ANNOUNCEMENT";
+    emitRoomUpdate(room);
+    beginPresentation(room, "morning_announcement", {
+      killedPlayer: killedPlayer
+        ? { playerId: killedPlayer.playerId, name: killedPlayer.name }
+        : null,
+    }, () => startGlobalIntro(room));
+  }, 2_000);
+}
+
+function endGlobalChat(room) {
+  if (!rooms.has(room.code) || room.state !== "GLOBAL_CHAT_PHASE") {
+    return;
+  }
+  clearTimeout(room.phaseTimer);
+  room.phaseTimer = null;
+  room.state = "GLOBAL_BLACKOUT";
+  emitRoomUpdate(room);
+  room.phaseResolveTimer = setTimeout(() => {
+    room.state = "VOTING_PROMPT";
+    emitRoomUpdate(room);
+    beginPresentation(room, "voting_prompt", {}, () => startVotingIntro(room));
+  }, 2_000);
+}
+
+function endVoting(room) {
+  if (!rooms.has(room.code) || room.state !== "VOTING_PHASE") {
+    return;
+  }
+  clearTimeout(room.phaseTimer);
+  room.phaseTimer = null;
+  room.state = "VOTE_BLACKOUT";
+  emitRoomUpdate(room);
+  room.phaseResolveTimer = setTimeout(() => {
+    room.players
+      .filter((player) => player.alive)
+      .forEach((player) => {
+        if (!room.votes[player.playerId]) {
+          room.votes[player.playerId] = "blank";
+        }
+      });
+
+    const counts = {};
+    let blankVotes = 0;
+    Object.values(room.votes).forEach((targetId) => {
+      if (targetId === "blank") {
+        blankVotes += 1;
+      } else {
+        counts[targetId] = (counts[targetId] || 0) + 1;
+      }
+    });
+    const highest = Math.max(0, ...Object.values(counts));
+    const leaders = Object.keys(counts).filter(
+      (playerId) => counts[playerId] === highest,
+    );
+    let executedPlayer = null;
+    if (leaders.length === 1 && highest > blankVotes) {
+      const target = getPlayer(room, leaders[0]);
+      if (target?.alive) {
+        target.alive = false;
+        executedPlayer = {
+          playerId: target.playerId,
+          name: target.name,
+          role: target.role,
+        };
+        room.newlyDead.push(executedPlayer);
+      }
+    }
+    room.voteResult = {
+      executedPlayer: executedPlayer
+        ? { playerId: executedPlayer.playerId, name: executedPlayer.name }
+        : null,
+    };
+    room.state = "VOTE_RESULT";
+    emitRoomUpdate(room);
+    beginPresentation(room, "vote_result", room.voteResult, () => {
+      const evilAlive = room.players.some(
+        (player) => player.alive && EVIL_ROLES.has(player.role),
+      );
+      if (!evilAlive) {
+        room.state = "GAME_END";
+        emitRoomUpdate(room);
+        beginPresentation(room, "game_end", {}, () => {
+          room.state = "GAME_ENDED";
+          emitRoomUpdate(room);
+        });
+        return;
+      }
+      room.state = "ROUND_TRANSITION";
+      emitRoomUpdate(room);
+      beginPresentation(room, "game_continues", {}, () => startNight(room));
+    });
+  }, 2_000);
+}
+
 function endNight(room) {
   if (!rooms.has(room.code) || room.state !== "NIGHT_PHASE") {
     return;
   }
 
-  room.state = "CHAT_INTRO";
-  room.chatIntroEndsAt = Date.now() + 2_400;
-  room.chatPhaseEndsAt = null;
   clearNightStepTimer(room);
-  emitRoomUpdate(room);
-  io.to(room.code).emit("night_end", {
-    state: room.state,
-    killedPlayer: null,
-  });
-  room.chatIntroTimer = setTimeout(
-    () => startChatPhase(room),
-    2_400,
-  );
-}
-
-function startChatPhase(room) {
-  if (!rooms.has(room.code) || room.state !== "CHAT_INTRO") {
-    return;
-  }
-
-  room.chatIntroTimer = null;
-  room.state = "CHAT_PHASE";
-  room.chatPhaseEndsAt = Date.now() + 180_000;
-  room.openChats = {};
-  emitRoomUpdate(room);
-  room.chatEndTimer = setTimeout(
-    () => endChatPhase(room),
-    180_000,
-  );
-}
-
-function endChatPhase(room) {
-  if (!rooms.has(room.code) || room.state !== "CHAT_PHASE") {
-    return;
-  }
-
-  const murderer = room.players.find(
-    (player) => player.role === "Murderer" && player.alive,
-  );
-  const guardian = room.players.find(
-    (player) => player.role === "Guardian" && player.alive,
-  );
-  const murderTarget = getPlayer(room, room.nightActions.murderTargetId);
-  let killedPlayer = null;
-
-  if (
-    murderer &&
-    !murderer.poisoned &&
-    murderTarget &&
-    murderTarget.alive &&
-    murderTarget.playerId !== murderer.playerId
-  ) {
-    const wasProtected =
-      guardian &&
-      !guardian.poisoned &&
-      room.nightActions.guardianTargetId === murderTarget.playerId;
-
-    if (!wasProtected) {
-      murderTarget.alive = false;
-      killedPlayer = {
-        playerId: murderTarget.playerId,
-        name: murderTarget.name,
-      };
-    }
-  }
-
-  room.chatEndTimer = null;
-  room.state = "CHAT_ENDED";
-  emitRoomUpdate(room);
-  io.to(room.code).emit("chat_end", {
-    killedPlayer,
-  });
+  beginTimerIntro(room, "CHAT_INTRO", "private", 180_000);
 }
 
 function startRoleReveal(room) {
@@ -633,6 +859,8 @@ function startRoleReveal(room) {
   room.roleRevealDone = new Set();
   room.round = 0;
   room.nightActions = null;
+  room.newlyDead = [];
+  room.undertakerDeaths = [];
   emitRoomUpdate(room);
 
   room.players.forEach((player) => {
@@ -689,6 +917,9 @@ function leaveCurrentRoom(socket) {
   room.players = room.players.filter(
     (player) => player.socketId !== socket.id,
   );
+  if (player) {
+    releasePlayerFromWaits(room, player.playerId);
+  }
 
   if (room.players.length === 0) {
     clearRoomTimers(room);
@@ -779,6 +1010,20 @@ function emitPrivateChatState(room, player, recipientId) {
   });
 }
 
+function emitGlobalChatState(room, player) {
+  const targetSocket = io.sockets.sockets.get(player.socketId);
+  if (!targetSocket) {
+    return;
+  }
+  room.globalOpen[player.playerId] = true;
+  room.globalUnread[player.playerId] = 0;
+  targetSocket.emit("global_chat_state", {
+    messages: room.globalMessages,
+    unreadCount: 0,
+  });
+  targetSocket.emit("global_unread", { unreadCount: 0 });
+}
+
 function wrongRole(targetRole) {
   const alternatives = ROLE_NAMES.filter((role) => role !== targetRole);
   return alternatives[0];
@@ -813,6 +1058,11 @@ io.on("connection", (socket) => {
       privateChats: {},
       unreadCounts: {},
       openChats: {},
+      globalMessages: [],
+      globalUnread: {},
+      globalOpen: {},
+      newlyDead: [],
+      undertakerDeaths: [],
     };
 
     rooms.set(code, room);
@@ -911,14 +1161,12 @@ io.on("connection", (socket) => {
       });
     } else if (room.state === "NIGHT_PHASE") {
       emitNightStepToPlayer(room, player);
-    } else if (room.state === "PRIVATE_CHAT_STARTING") {
-      io.to(socket.id).emit("night_end", {
-        state: room.state,
-        killedPlayer: null,
-      });
     } else if (room.state === "CHAT_PHASE") {
       emitPrivateUnread(room, player);
+    } else if (room.state === "GLOBAL_CHAT_PHASE") {
+      emitGlobalChatState(room, player);
     }
+    emitCurrentPresentation(room, player);
   });
 
   socket.on("request_game_state", (payload = {}, acknowledge = () => {}) => {
@@ -1015,6 +1263,7 @@ io.on("connection", (socket) => {
     room.players = room.players.filter(
       (player) => player.playerId !== target.playerId,
     );
+    releasePlayerFromWaits(room, target.playerId);
     socketRooms.delete(target.socketId);
     const targetSocket = io.sockets.sockets.get(target.socketId);
     targetSocket?.leave(code);
@@ -1334,7 +1583,6 @@ io.on("connection", (socket) => {
       !sender?.alive ||
       !recipient ||
       !text ||
-      room.state !== "CHAT_PHASE" ||
       Date.now() >= room.chatPhaseEndsAt
     ) {
       acknowledge({ ok: false, error: "The chat is closed." });
@@ -1374,6 +1622,191 @@ io.on("connection", (socket) => {
     acknowledge({ ok: true });
   });
 
+  socket.on("open_global_chat", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    if (
+      !room ||
+      room.state !== "GLOBAL_CHAT_PHASE" ||
+      !player?.alive ||
+      socketRooms.get(socket.id) !== code
+    ) {
+      acknowledge({ ok: false, error: "Global Chat is unavailable." });
+      return;
+    }
+    emitGlobalChatState(room, player);
+    acknowledge({ ok: true });
+  });
+
+  socket.on("close_global_chat", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    if (
+      !room ||
+      room.state !== "GLOBAL_CHAT_PHASE" ||
+      !player?.alive ||
+      socketRooms.get(socket.id) !== code
+    ) {
+      acknowledge({ ok: false });
+      return;
+    }
+    room.globalOpen[player.playerId] = false;
+    acknowledge({ ok: true });
+  });
+
+  socket.on("global_message", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const sender = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    const text = typeof payload.text === "string" ? payload.text : "";
+    if (
+      !room ||
+      room.state !== "GLOBAL_CHAT_PHASE" ||
+      Date.now() >= room.globalPhaseEndsAt ||
+      !sender?.alive ||
+      !text ||
+      socketRooms.get(socket.id) !== code
+    ) {
+      acknowledge({ ok: false, error: "Global Chat is closed." });
+      return;
+    }
+
+    const message = {
+      id: typeof payload.id === "string" ? payload.id : randomUUID(),
+      senderId: sender.playerId,
+      senderName: sender.name,
+      text,
+      sentAt: Date.now(),
+    };
+    room.globalMessages.push(message);
+    room.players
+      .filter((player) => player.alive)
+      .forEach((player) => {
+        const targetSocket = io.sockets.sockets.get(player.socketId);
+        if (!targetSocket) {
+          return;
+        }
+        targetSocket.emit("global_message", message);
+        if (
+          player.playerId !== sender.playerId &&
+          !room.globalOpen[player.playerId]
+        ) {
+          room.globalUnread[player.playerId] =
+            (room.globalUnread[player.playerId] || 0) + 1;
+          targetSocket.emit("global_unread", {
+            unreadCount: room.globalUnread[player.playerId],
+          });
+        }
+      });
+    acknowledge({ ok: true });
+  });
+
+  socket.on("vote", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    const targetId = payload.targetId;
+    const validTarget =
+      targetId === "blank" ||
+      Boolean(
+        room &&
+        typeof targetId === "string" &&
+        targetId !== player?.playerId &&
+        isValidTarget(room, targetId, player?.playerId, true),
+      );
+
+    if (
+      !room ||
+      room.state !== "VOTING_PHASE" ||
+      Date.now() >= room.votingPhaseEndsAt ||
+      !player?.alive ||
+      !validTarget ||
+      room.votes[player.playerId]
+    ) {
+      acknowledge({ ok: false, error: "Your vote is unavailable." });
+      return;
+    }
+    room.votes[player.playerId] = targetId;
+    acknowledge({
+      ok: true,
+      targetName:
+        targetId === "blank" ? "Blank Vote" : getPlayer(room, targetId).name,
+    });
+  });
+
+  socket.on("presentation_done", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    if (
+      !room ||
+      !player ||
+      room.presentation?.id !== payload.presentationId ||
+      !room.presentation.pending.has(player.playerId)
+    ) {
+      acknowledge({ ok: false });
+      return;
+    }
+    room.presentation.pending.delete(player.playerId);
+    if (room.presentation.pending.size === 0) {
+      finishPresentation(room, room.presentation.id);
+    }
+    acknowledge({ ok: true });
+  });
+
+  socket.on("timer_move_done", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    const transition = room?.phaseTransition;
+    if (
+      !room ||
+      !player?.alive ||
+      transition?.id !== payload.transitionId ||
+      !transition.pending.has(player.playerId)
+    ) {
+      acknowledge({ ok: false });
+      return;
+    }
+    transition.pending.delete(player.playerId);
+    if (transition.pending.size === 0) {
+      finishTimerIntro(room, transition.id);
+    }
+    acknowledge({ ok: true });
+  });
+
   socket.on("disconnect", () => {
     const roomCode = socketRooms.get(socket.id);
     const room = rooms.get(roomCode);
@@ -1384,6 +1817,7 @@ io.on("connection", (socket) => {
     socketRooms.delete(socket.id);
     if (player) {
       player.isDisconnected = true;
+      releasePlayerFromWaits(room, player.playerId);
       emitRoomUpdate(room);
       if (room?.state === "NIGHT_PHASE") {
         scheduleNightStep(room);

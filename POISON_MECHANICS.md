@@ -3,6 +3,9 @@
 Poison is applied during the night by the Poisoner. Poisoned status lasts for the
 current night and is resolved as follows:
 
+- At the start of the next Night Phase, all poisoned statuses and prior Guardian
+  protection targets are cleared before the Poisoner acts. Doctor checks do not
+  remove poison.
 - **Murderer:** Cannot kill anyone. They are informed they are poisoned, and
   their UI is disabled.
 - **Doctor:** Receives inverted information. If they check a healthy player,
