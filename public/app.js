@@ -50,6 +50,7 @@ const phoneChatList = document.querySelector("#phone-chat-list");
 const chatTimer = document.querySelector("#chat-timer");
 const phaseOverlay = document.querySelector("#phase-overlay");
 const phaseOverlayContent = document.querySelector("#phase-overlay-content");
+const TIMER_MOVE_MS = 2_400;
 
 const params = new URLSearchParams(window.location.search);
 const setupMode = params.get("mode") === "join" ? "join" : "host";
@@ -100,6 +101,14 @@ let timerMoveComplete = false;
 let timerMoveWasAnimated = false;
 let timerMovePhaseId = "";
 let timerPhaseStartAt = null;
+let timerMoveDestination = "";
+let timerMoveAnimationStarted = false;
+let timerStageTransitionId = "";
+let timerIntroReadyId = "";
+let timerStageAStartAt = null;
+let timerMoveStartAt = null;
+let timerStageStartTimeout = null;
+let timerMoveStartTimeout = null;
 let globalChatMessages = [];
 let globalUnreadCount = 0;
 let voteSubmitted = false;
@@ -937,6 +946,10 @@ function clearTimerCountdown() {
   chatCountdownTimer = null;
   clearTimeout(chatCountdownStartTimer);
   chatCountdownStartTimer = null;
+  clearTimeout(timerStageStartTimeout);
+  timerStageStartTimeout = null;
+  clearTimeout(timerMoveStartTimeout);
+  timerMoveStartTimeout = null;
 }
 
 function timerDeadline(room, family) {
@@ -1006,7 +1019,9 @@ function finishTimerMove() {
   chatTimer.style.removeProperty("transition");
   chatTimer.style.removeProperty("transform");
   chatTimer.style.removeProperty("font-size");
+  chatTimer.classList.remove("timer-stage-intro", "timer-stage-visible");
   timerMoveComplete = true;
+  timerMoveAnimationStarted = false;
   if (timerMoveWasAnimated && timerMovePhaseId) {
     socket.emit("timer_move_done", {
       code: currentRoomCode,
@@ -1023,11 +1038,74 @@ function handleTimerTransitionEnd(event) {
   }
 }
 
+function startTimerMoveAnimation() {
+  if (timerMoveAnimationStarted) {
+    return;
+  }
+  timerMoveAnimationStarted = true;
+  const initialRect = chatTimer.getBoundingClientRect();
+  const initialFontSize = getComputedStyle(chatTimer).fontSize;
+  chatTimer.style.transition = "none";
+  chatTimer.classList.remove("intro", "timer-stage-intro");
+  chatTimer.classList.add(timerMoveDestination);
+  const finalFontSize = getComputedStyle(chatTimer).fontSize;
+  chatTimer.style.fontSize = initialFontSize;
+  const finalRect = chatTimer.getBoundingClientRect();
+  const deltaX = initialRect.left - finalRect.left;
+  const deltaY = initialRect.top - finalRect.top;
+  const finalTransform = "translate(0, 0)";
+
+  chatTimer.removeEventListener("transitionend", handleTimerTransitionEnd);
+  chatTimer.getAnimations?.().forEach((animation) => animation.cancel());
+  chatTimer.style.transform = `translate(${deltaX}px, ${deltaY}px) ${finalTransform}`;
+  void chatTimer.offsetWidth;
+  chatTimer.addEventListener("transitionend", handleTimerTransitionEnd);
+  requestAnimationFrame(() => {
+    chatTimer.style.transition =
+      `transform ${TIMER_MOVE_MS}ms cubic-bezier(0.22, 1, 0.36, 1), font-size ${TIMER_MOVE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+    requestAnimationFrame(() => {
+      chatTimer.style.transform = finalTransform;
+      chatTimer.style.fontSize = finalFontSize;
+    });
+  });
+}
+
+function scheduleTimerIntroStages(room) {
+  const transition = room.phaseTransition;
+  if (
+    !transition?.stageAStartsAt ||
+    !transition.moveStartsAt ||
+    timerStageTransitionId !== transition.id ||
+    timerStageAStartAt === transition.stageAStartsAt
+  ) {
+    return;
+  }
+  timerStageAStartAt = transition.stageAStartsAt;
+  timerMoveStartAt = transition.moveStartsAt;
+  clearTimeout(timerStageStartTimeout);
+  clearTimeout(timerMoveStartTimeout);
+  const startDelay = Math.max(0, timerStageAStartAt - serverNow());
+  timerStageStartTimeout = setTimeout(() => {
+    if (timerStageTransitionId === transition.id) {
+      chatTimer.classList.add("timer-stage-visible");
+    }
+  }, startDelay);
+  const moveDelay = Math.max(0, timerMoveStartAt - serverNow());
+  timerMoveStartTimeout = setTimeout(() => {
+    if (timerStageTransitionId === transition.id) {
+      startTimerMoveAnimation();
+    }
+  }, moveDelay);
+}
+
 function beginTimerMove(room, family, durationMs, startAt, animate) {
   const moveKey = `${family}:${room.round}`;
   if (timerMoveKey === moveKey) {
     currentRoomSnapshot = room;
     timerPhaseStartAt = startAt;
+    if (animate) {
+      scheduleTimerIntroStages(room);
+    }
     startPhaseCountdownIfReady();
     return;
   }
@@ -1038,55 +1116,39 @@ function beginTimerMove(room, family, durationMs, startAt, animate) {
   timerMovePhaseId = room.phaseTransition?.id || "";
   timerPhaseStartAt = startAt;
   currentRoomSnapshot = room;
+  timerMoveAnimationStarted = false;
   chatTimer.textContent = formatChatTime(durationMs);
   chatTimer.classList.remove(
     "hidden",
     "intro",
     "desktop-settled",
     "phone-settled",
-    "voting-settled",
+    "timer-stage-intro",
+    "timer-stage-visible",
     "urgent",
   );
 
-  const destination = family === "voting"
-    ? "voting-settled"
-    : isPhoneLayout()
-      ? "phone-settled"
-      : "desktop-settled";
+  timerMoveDestination = isPhoneLayout()
+    ? "phone-settled"
+    : "desktop-settled";
   if (!animate) {
-    chatTimer.classList.add(destination);
+    chatTimer.classList.add(timerMoveDestination);
     startPhaseCountdownIfReady();
     return;
   }
 
-  chatTimer.classList.add("intro");
-  const initialRect = chatTimer.getBoundingClientRect();
-  const initialFontSize = getComputedStyle(chatTimer).fontSize;
-  chatTimer.style.transition = "none";
-  chatTimer.classList.remove("intro");
-  chatTimer.classList.add(destination);
-  const finalFontSize = getComputedStyle(chatTimer).fontSize;
-  chatTimer.style.fontSize = initialFontSize;
-  const finalRect = chatTimer.getBoundingClientRect();
-  const deltaX = initialRect.left - finalRect.left;
-  const deltaY = initialRect.top - finalRect.top;
-  const finalTransform = destination === "voting-settled"
-    ? "translateX(-50%)"
-    : "translate(0, 0)";
-
-  chatTimer.removeEventListener("transitionend", handleTimerTransitionEnd);
-  chatTimer.getAnimations?.().forEach((animation) => animation.cancel());
-  chatTimer.style.transform = `translate(${deltaX}px, ${deltaY}px) ${finalTransform}`;
-  void chatTimer.offsetWidth;
-  chatTimer.addEventListener("transitionend", handleTimerTransitionEnd);
-  requestAnimationFrame(() => {
-    chatTimer.style.transition =
-      "transform 2400ms cubic-bezier(0.22, 1, 0.36, 1), font-size 2400ms cubic-bezier(0.22, 1, 0.36, 1)";
-    requestAnimationFrame(() => {
-      chatTimer.style.transform = finalTransform;
-      chatTimer.style.fontSize = finalFontSize;
+  timerStageTransitionId = room.phaseTransition?.id || "";
+  timerStageAStartAt = null;
+  timerMoveStartAt = null;
+  chatTimer.classList.add("intro", "timer-stage-intro");
+  if (timerStageTransitionId && timerIntroReadyId !== timerStageTransitionId) {
+    timerIntroReadyId = timerStageTransitionId;
+    socket.emit("timer_intro_ready", {
+      code: currentRoomCode,
+      transitionId: timerStageTransitionId,
     });
-  });
+  }
+  scheduleTimerIntroStages(room);
 }
 
 function showPhaseBlackout() {
@@ -1694,6 +1756,17 @@ function renderVillageView() {
     image.src = "/house_circle.png";
     image.alt = "";
     house.append(name, image);
+    if (player.alive === false) {
+      const cross = document.createElementNS(svgNamespace, "svg");
+      cross.classList.add("village-house-cross");
+      cross.setAttribute("viewBox", "0 0 100 100");
+      const firstStroke = document.createElementNS(svgNamespace, "path");
+      firstStroke.setAttribute("d", "M 5 5 L 95 95");
+      const secondStroke = document.createElementNS(svgNamespace, "path");
+      secondStroke.setAttribute("d", "M 95 5 L 5 95");
+      cross.append(firstStroke, secondStroke);
+      house.append(cross);
+    }
     circle.append(house);
   });
 
@@ -1752,17 +1825,16 @@ function renderVotingScreen(room, votingIsActive) {
   privateChatScreen.replaceChildren();
   const layout = document.createElement("div");
   layout.className = "voting-layout";
-  const title = document.createElement("h2");
-  title.className = "voting-title";
-  title.textContent = "Select a player to be executed...";
-  layout.append(title);
-
   if (voteSubmitted) {
     const confirmation = document.createElement("p");
     confirmation.className = "voting-confirmation";
     confirmation.textContent = `You voted ${selectedVoteName}`;
     layout.append(confirmation);
   } else {
+    const title = document.createElement("h2");
+    title.className = "voting-title";
+    title.textContent = "Select a player to be executed...";
+    layout.append(title);
     const options = document.createElement("div");
     options.className = "voting-options";
     const voters = room.players.filter(
@@ -1913,6 +1985,17 @@ async function typePresentationParts(line, parts, presentationId) {
   return currentPresentationId === presentationId;
 }
 
+async function clearPresentationLine(presentationId) {
+  const paragraph = phaseOverlayContent.firstElementChild;
+  if (paragraph) {
+    paragraph.classList.add("phase-message-leaving");
+    await wait(180);
+  }
+  if (currentPresentationId === presentationId) {
+    phaseOverlayContent.replaceChildren();
+  }
+}
+
 async function renderPresentation(presentation) {
   if (
     !presentation?.id ||
@@ -2000,9 +2083,15 @@ async function renderPresentation(presentation) {
   }
 
   for (const line of lines) {
+    phaseOverlayContent.replaceChildren();
     if (!(await typePresentationParts(line, line.parts, presentation.id))) {
       return;
     }
+    await wait(3_000);
+    if (currentPresentationId !== presentation.id) {
+      return;
+    }
+    await clearPresentationLine(presentation.id);
   }
   socket.emit("presentation_done", {
     code: currentRoomCode,

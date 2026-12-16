@@ -22,6 +22,8 @@ const ROLE_NAMES = [
   "Villager",
 ];
 const EVIL_ROLES = new Set(["Murderer", "Poisoner"]);
+const TIMER_FADE_IN_MS = 250;
+const TIMER_HOLD_MS = 2_000;
 
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -89,7 +91,6 @@ function clearRoomTimers(room) {
     "chatIntroTimer",
     "phaseTimer",
     "phaseResolveTimer",
-    "presentationTimer",
   ].forEach((timerName) => {
     if (room[timerName]) {
       clearTimeout(room[timerName]);
@@ -131,6 +132,8 @@ function roomSnapshot(room) {
       ? {
           id: room.phaseTransition.id,
           family: room.phaseTransition.family,
+          stageAStartsAt: room.phaseTransition.stageAStartsAt || null,
+          moveStartsAt: room.phaseTransition.moveStartsAt || null,
         }
       : null,
     nightState,
@@ -581,11 +584,6 @@ function beginPresentation(room, type, payload, onComplete) {
     type,
     payload,
   });
-  clearTimeout(room.presentationTimer);
-  room.presentationTimer = setTimeout(
-    () => finishPresentation(room, presentation.id),
-    15_000,
-  );
   if (presentation.pending.size === 0) {
     finishPresentation(room, presentation.id);
   }
@@ -595,8 +593,6 @@ function finishPresentation(room, presentationId) {
   if (room.presentation?.id !== presentationId) {
     return;
   }
-  clearTimeout(room.presentationTimer);
-  room.presentationTimer = null;
   const onComplete = room.presentation.onComplete;
   room.presentation = null;
   onComplete();
@@ -611,7 +607,13 @@ function releasePlayerFromWaits(room, playerId) {
   }
   if (room.phaseTransition) {
     room.phaseTransition.pending.delete(playerId);
-    if (room.phaseTransition.pending.size === 0) {
+    room.phaseTransition.readyPending.delete(playerId);
+    if (
+      room.phaseTransition.readyPending.size === 0 &&
+      !room.phaseTransition.stageAStartsAt
+    ) {
+      scheduleTimerIntroStages(room, room.phaseTransition.id);
+    } else if (room.phaseTransition.pending.size === 0) {
       finishTimerIntro(room, room.phaseTransition.id);
     }
   }
@@ -644,6 +646,11 @@ function beginTimerIntro(room, state, family, durationMs) {
     id: randomUUID(),
     family,
     durationMs,
+    readyPending: new Set(
+      room.players
+        .filter((player) => player.alive && !player.isDisconnected)
+        .map((player) => player.playerId),
+    ),
     pending: new Set(
       room.players
         .filter((player) => player.alive && !player.isDisconnected)
@@ -651,8 +658,25 @@ function beginTimerIntro(room, state, family, durationMs) {
     ),
   };
   emitRoomUpdate(room);
-  if (room.phaseTransition.pending.size === 0) {
-    finishTimerIntro(room, room.phaseTransition.id);
+  if (room.phaseTransition.readyPending.size === 0) {
+    scheduleTimerIntroStages(room, room.phaseTransition.id);
+  }
+}
+
+function scheduleTimerIntroStages(room, transitionId) {
+  const transition = room.phaseTransition;
+  if (!transition || transition.id !== transitionId || transition.stageAStartsAt) {
+    return;
+  }
+  transition.stageAStartsAt = Date.now() + 350;
+  transition.moveStartsAt =
+    transition.stageAStartsAt + TIMER_FADE_IN_MS + TIMER_HOLD_MS;
+  emitRoomUpdate(room);
+  if (transition.pending.size === 0) {
+    setTimeout(
+      () => finishTimerIntro(room, transition.id),
+      transition.moveStartsAt - Date.now() + 2_400,
+    );
   }
 }
 
@@ -1777,6 +1801,32 @@ io.on("connection", (socket) => {
     room.presentation.pending.delete(player.playerId);
     if (room.presentation.pending.size === 0) {
       finishPresentation(room, room.presentation.id);
+    }
+    acknowledge({ ok: true });
+  });
+
+  socket.on("timer_intro_ready", (payload = {}, acknowledge = () => {}) => {
+    const code =
+      typeof payload.code === "string"
+        ? payload.code.trim().toUpperCase()
+        : "";
+    const room = rooms.get(code);
+    const player = room
+      ? getRoomPlayerBySocket(room, socket.id)
+      : null;
+    const transition = room?.phaseTransition;
+    if (
+      !room ||
+      !player?.alive ||
+      transition?.id !== payload.transitionId ||
+      !transition.readyPending.has(player.playerId)
+    ) {
+      acknowledge({ ok: false });
+      return;
+    }
+    transition.readyPending.delete(player.playerId);
+    if (transition.readyPending.size === 0) {
+      scheduleTimerIntroStages(room, transition.id);
     }
     acknowledge({ ok: true });
   });

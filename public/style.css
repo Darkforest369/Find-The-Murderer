@@ -1007,6 +1007,7 @@ p {
   transition:
     transform 2400ms cubic-bezier(0.22, 1, 0.36, 1),
     font-size 2400ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms ease,
     color 180ms ease,
     text-shadow 180ms ease;
 }
@@ -1015,6 +1016,14 @@ p {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+}
+
+.chat-timer.timer-stage-intro {
+  opacity: 0;
+}
+
+.chat-timer.timer-stage-visible {
+  opacity: 1;
 }
 
 .chat-timer.desktop-settled {
@@ -1032,15 +1041,6 @@ p {
   bottom: 12px;
   left: auto;
   transform: none;
-  font-size: 2.6rem;
-}
-
-.chat-timer.voting-settled {
-  top: auto;
-  right: auto;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
   font-size: 2.6rem;
 }
 
@@ -1080,6 +1080,11 @@ p {
   text-shadow:
     0 0 10px rgba(255, 255, 255, 0.68),
     0 0 22px rgba(255, 255, 255, 0.3);
+  transition: opacity 180ms ease;
+}
+
+.phase-message-leaving {
+  opacity: 0;
 }
 
 .phase-message-red {
@@ -1565,17 +1570,24 @@ p {
     drop-shadow(0 0 16px rgba(255, 255, 255, 0.6));
 }
 
-.village-house-dead::after {
+.village-house-cross {
   position: absolute;
-  inset: 14px 0 auto;
-  color: #ff4c4c;
-  content: "✖";
-  font-family: "Inter", system-ui, sans-serif;
-  font-size: 2.4rem;
-  font-weight: 700;
-  text-shadow:
-    0 0 5px #ff4c4c,
-    0 0 12px #ff4c4c;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 84%;
+  height: 84%;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 3px #ff4c4c) drop-shadow(0 0 8px #ff4c4c);
+  pointer-events: none;
+}
+
+.village-house-cross path {
+  fill: none;
+  stroke: #ff4c4c;
+  stroke-linecap: round;
+  stroke-width: 9;
 }
 
 .spectator-panel {
@@ -1757,12 +1769,17 @@ p {
 
   .game-screen.voting-mode .game-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
   .game-screen.voting-mode .game-main {
     grid-row: 1;
     height: 100%;
+  }
+
+  .game-screen.voting-mode .game-sidebar {
+    display: grid;
+    grid-row: 2;
   }
 
   .sidebar-role {
@@ -1812,22 +1829,10 @@ p {
     transform: none;
   }
 
-  .chat-timer.voting-settled {
-    position: fixed;
-    right: auto;
-    bottom: calc(8px + env(safe-area-inset-bottom));
-    left: 50%;
-    min-width: 90px;
-    min-height: 44px;
-    font-size: 1.8rem;
-    text-align: center;
-    transform: translateX(-50%);
-  }
-
   .voting-layout {
     justify-content: flex-start;
     gap: 18px;
-    padding: 28px 16px 128px;
+    padding: 28px 16px 24px;
   }
 
   .voting-options {
@@ -1888,6 +1893,11 @@ p {
   .village-house img {
     width: 26px;
     height: 26px;
+  }
+
+  .village-house-cross {
+    width: 72%;
+    height: 72%;
   }
 
   .role-wheel-item {
