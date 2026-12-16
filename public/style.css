@@ -1012,12 +1012,6 @@ p {
     text-shadow 180ms ease;
 }
 
-.chat-timer.intro {
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
 .chat-timer.timer-stage-intro {
   opacity: 0;
 }
@@ -1044,12 +1038,22 @@ p {
   font-size: 2.6rem;
 }
 
-.game-screen.voting-mode .game-layout {
+#game-screen.voting-mode .game-layout {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.game-screen.voting-mode .game-sidebar {
+#game-screen.voting-mode .game-sidebar {
   display: none;
+}
+
+#game-screen.voting-mode #private-chat-screen {
+  transition: opacity 300ms ease;
+}
+
+#game-screen.voting-intro-hidden #private-chat-screen {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .phase-overlay {
@@ -1570,6 +1574,11 @@ p {
     drop-shadow(0 0 16px rgba(255, 255, 255, 0.6));
 }
 
+.village-house-dead img {
+  filter: grayscale(100%) brightness(0.55) contrast(0.9);
+  opacity: 0.8;
+}
+
 .village-house-cross {
   position: absolute;
   top: 50%;
@@ -1767,17 +1776,17 @@ p {
     border-right: 0;
   }
 
-  .game-screen.voting-mode .game-layout {
+  #game-screen.voting-mode .game-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
-  .game-screen.voting-mode .game-main {
+  #game-screen.voting-mode .game-main {
     grid-row: 1;
     height: 100%;
   }
 
-  .game-screen.voting-mode .game-sidebar {
+  #game-screen.voting-mode .game-sidebar {
     display: grid;
     grid-row: 2;
   }
@@ -1832,7 +1841,7 @@ p {
   .voting-layout {
     justify-content: flex-start;
     gap: 18px;
-    padding: 28px 16px 24px;
+    padding: 28px 16px 56px;
   }
 
   .voting-options {

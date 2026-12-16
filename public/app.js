@@ -1012,11 +1012,19 @@ function startPhaseCountdownIfReady() {
   };
   updateTimer();
   chatCountdownTimer = setInterval(updateTimer, 200);
+  if (
+    timerMoveKey.startsWith("voting:") &&
+    currentRoomSnapshot.state === "VOTING_PHASE"
+  ) {
+    gameScreen.classList.remove("voting-intro-hidden");
+  }
 }
 
 function finishTimerMove() {
   chatTimer.removeEventListener("transitionend", handleTimerTransitionEnd);
   chatTimer.style.removeProperty("transition");
+  chatTimer.style.removeProperty("top");
+  chatTimer.style.removeProperty("left");
   chatTimer.style.removeProperty("transform");
   chatTimer.style.removeProperty("font-size");
   chatTimer.classList.remove("timer-stage-intro", "timer-stage-visible");
@@ -1038,6 +1046,13 @@ function handleTimerTransitionEnd(event) {
   }
 }
 
+function positionTimerAtMainCenter() {
+  const bounds = gameMain.getBoundingClientRect();
+  chatTimer.style.top = `${bounds.top + bounds.height / 2}px`;
+  chatTimer.style.left = `${bounds.left + bounds.width / 2}px`;
+  chatTimer.style.transform = "translate(-50%, -50%)";
+}
+
 function startTimerMoveAnimation() {
   if (timerMoveAnimationStarted) {
     return;
@@ -1047,6 +1062,9 @@ function startTimerMoveAnimation() {
   const initialFontSize = getComputedStyle(chatTimer).fontSize;
   chatTimer.style.transition = "none";
   chatTimer.classList.remove("intro", "timer-stage-intro");
+  chatTimer.style.removeProperty("top");
+  chatTimer.style.removeProperty("left");
+  chatTimer.style.removeProperty("transform");
   chatTimer.classList.add(timerMoveDestination);
   const finalFontSize = getComputedStyle(chatTimer).fontSize;
   chatTimer.style.fontSize = initialFontSize;
@@ -1087,6 +1105,7 @@ function scheduleTimerIntroStages(room) {
   const startDelay = Math.max(0, timerStageAStartAt - serverNow());
   timerStageStartTimeout = setTimeout(() => {
     if (timerStageTransitionId === transition.id) {
+      positionTimerAtMainCenter();
       chatTimer.classList.add("timer-stage-visible");
     }
   }, startDelay);
@@ -1132,6 +1151,9 @@ function beginTimerMove(room, family, durationMs, startAt, animate) {
     ? "phone-settled"
     : "desktop-settled";
   if (!animate) {
+    chatTimer.style.removeProperty("top");
+    chatTimer.style.removeProperty("left");
+    chatTimer.style.removeProperty("transform");
     chatTimer.classList.add(timerMoveDestination);
     startPhaseCountdownIfReady();
     return;
@@ -1140,7 +1162,14 @@ function beginTimerMove(room, family, durationMs, startAt, animate) {
   timerStageTransitionId = room.phaseTransition?.id || "";
   timerStageAStartAt = null;
   timerMoveStartAt = null;
+  chatTimer.style.transition = "none";
+  chatTimer.style.removeProperty("top");
+  chatTimer.style.removeProperty("left");
   chatTimer.classList.add("intro", "timer-stage-intro");
+  positionTimerAtMainCenter();
+  void chatTimer.offsetWidth;
+  chatTimer.style.transition =
+    "opacity 250ms ease, color 180ms ease, text-shadow 180ms ease";
   if (timerStageTransitionId && timerIntroReadyId !== timerStageTransitionId) {
     timerIntroReadyId = timerStageTransitionId;
     socket.emit("timer_intro_ready", {
@@ -1275,8 +1304,21 @@ function renderPhaseSidebar(room) {
   if (me) {
     currentAlive = me.alive !== false;
   }
+  const livingPlayerIds = new Set(
+    room.players
+      .filter((player) => player.alive === true)
+      .map((player) => player.playerId),
+  );
+  Object.keys(unreadCounts).forEach((playerId) => {
+    if (!livingPlayerIds.has(playerId)) {
+      delete unreadCounts[playerId];
+    }
+  });
   const others = room.players
-    .filter((player) => player.playerId !== currentPlayerId)
+    .filter(
+      (player) =>
+        player.alive === true && player.playerId !== currentPlayerId,
+    )
     .sort((a, b) => a.houseNumber - b.houseNumber);
 
   desktopChatList.replaceChildren();
@@ -1335,8 +1377,14 @@ function renderPhaseSidebar(room) {
 }
 
 function updatePhoneUnreadBadge() {
-  const totalUnread = Object.values(unreadCounts).reduce(
-    (total, count) => total + (Number(count) || 0),
+  const livingPlayerIds = new Set(
+    (currentRoomSnapshot?.players || [])
+      .filter((player) => player.alive === true)
+      .map((player) => player.playerId),
+  );
+  const totalUnread = Object.entries(unreadCounts).reduce(
+    (total, [playerId, count]) =>
+      total + (livingPlayerIds.has(playerId) ? Number(count) || 0 : 0),
     0,
   ) + globalUnreadCount;
   phoneChatUnread.textContent = String(totalUnread);
@@ -1582,6 +1630,16 @@ function openGlobalChat() {
 }
 
 function renderPrivateChat(recipientId) {
+  const recipient = currentRoomSnapshot?.players.find(
+    (player) => player.playerId === recipientId,
+  );
+  if (!recipient || recipient.alive !== true || recipientId === currentPlayerId) {
+    showToast("This chat is unavailable.", "error");
+    showCleanMainScreen();
+    activeMainView = "none";
+    activeChatPlayerId = null;
+    return;
+  }
   activeMainView = "chat";
   activeChatPlayerId = recipientId;
   privateChatScreen.replaceChildren();
@@ -1589,10 +1647,7 @@ function renderPrivateChat(recipientId) {
   layout.className = "private-chat-layout";
   const header = document.createElement("p");
   header.className = "private-chat-header";
-  header.textContent =
-    currentRoomSnapshot?.players.find(
-      (player) => player.playerId === recipientId,
-    )?.name || "Private Chat";
+  header.textContent = recipient.name;
   const history = document.createElement("div");
   history.className = "private-chat-history";
   const inputBar = document.createElement("div");
@@ -1646,6 +1701,13 @@ function renderPrivateChat(recipientId) {
 
 function openPrivateChat(recipientId) {
   if (chatLocked || !currentAlive || currentRoomSnapshot?.state !== "CHAT_PHASE") {
+    return;
+  }
+  const recipient = currentRoomSnapshot.players.find(
+    (player) => player.playerId === recipientId,
+  );
+  if (!recipient || recipient.alive !== true || recipientId === currentPlayerId) {
+    showToast("This chat is unavailable.", "error");
     return;
   }
   activeMainView = "chat";
@@ -1889,6 +1951,7 @@ let selectedVoteName = "";
 function showVotingIntro(room) {
   currentRoomSnapshot = room;
   syncServerTime(room.serverNow);
+  gameScreen.classList.add("voting-intro-hidden");
   const voteKey = `voting:${room.round}`;
   if (timerMoveKey !== voteKey) {
     voteSubmitted = false;
