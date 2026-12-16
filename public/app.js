@@ -91,7 +91,7 @@ let chatLocked = false;
 let selectedChatId = null;
 let chatHistoryElement = null;
 let chatInputElement = null;
-let unreadCounts = {};
+let privateUnread = {};
 let chatCountdownTimer = null;
 let chatCountdownStartTimer = null;
 let activeMainView = "none";
@@ -1314,7 +1314,7 @@ function createChatRow(player, mobile = false) {
   name.textContent = player.name;
   const unread = document.createElement("span");
   unread.className = "sidebar-unread";
-  const count = unreadCounts[player.playerId] || 0;
+  const count = privateUnread[player.playerId] || 0;
   unread.textContent = String(count);
   unread.classList.toggle("hidden", count <= 0);
   row.append(name, unread);
@@ -1335,16 +1335,6 @@ function renderPhaseSidebar(room) {
   if (me) {
     currentAlive = me.alive !== false;
   }
-  const livingPlayerIds = new Set(
-    room.players
-      .filter((player) => player.alive === true)
-      .map((player) => player.playerId),
-  );
-  Object.keys(unreadCounts).forEach((playerId) => {
-    if (!livingPlayerIds.has(playerId)) {
-      delete unreadCounts[playerId];
-    }
-  });
   const others = room.players
     .filter(
       (player) =>
@@ -1374,7 +1364,13 @@ function renderPhaseSidebar(room) {
       const globalRow = document.createElement("button");
       globalRow.type = "button";
       globalRow.className = "sidebar-player-row global-chat-row";
-      globalRow.textContent = "Global Chat";
+      const globalLabel = document.createElement("span");
+      globalLabel.textContent = "Global Chat";
+      const globalUnread = document.createElement("span");
+      globalUnread.className = "sidebar-unread";
+      globalUnread.textContent = String(globalUnreadCount);
+      globalUnread.classList.toggle("hidden", globalUnreadCount <= 0);
+      globalRow.append(globalLabel, globalUnread);
       globalRow.disabled = chatLocked;
       globalRow.addEventListener("click", openGlobalChat);
       chatSection.append(globalRow);
@@ -1413,11 +1409,17 @@ function updatePhoneUnreadBadge() {
       .filter((player) => player.alive === true)
       .map((player) => player.playerId),
   );
-  const totalUnread = Object.entries(unreadCounts).reduce(
-    (total, [playerId, count]) =>
-      total + (livingPlayerIds.has(playerId) ? Number(count) || 0 : 0),
-    0,
-  ) + globalUnreadCount;
+  const isGlobalChatPhase = [
+    "GLOBAL_CHAT_INTRO",
+    "GLOBAL_CHAT_PHASE",
+  ].includes(currentRoomSnapshot?.state);
+  const totalUnread = isGlobalChatPhase
+    ? globalUnreadCount
+    : Object.entries(privateUnread).reduce(
+        (total, [playerId, count]) =>
+          total + (livingPlayerIds.has(playerId) ? Number(count) || 0 : 0),
+        0,
+      );
   phoneChatUnread.textContent = String(totalUnread);
   phoneChatUnread.classList.toggle("hidden", totalUnread <= 0);
 }
@@ -2044,14 +2046,17 @@ function showGlobalPhase(room) {
     renderGlobalChat();
   }
   startPhaseTimer(room, "global", 120_000);
-  socket.emit("open_global_chat", { code: currentRoomCode }, (result) => {
-    if (result?.ok) {
-      return;
-    }
-    if (result?.error) {
+  const globalChatIsOpen = activeMainView === "global";
+  socket.emit(
+    globalChatIsOpen ? "open_global_chat" : "close_global_chat",
+    { code: currentRoomCode },
+    (result) => {
+      if (result?.ok || !result?.error) {
+        return;
+      }
       showToast(result.error, "error");
-    }
-  });
+    },
+  );
 }
 
 async function typePresentationParts(line, parts, presentationId) {
@@ -2326,7 +2331,7 @@ socket.on("room_update", (room) => {
         { code: room.code },
         (result) => {
           if (result?.ok) {
-            unreadCounts = result.unreadCounts || {};
+            privateUnread = result.privateUnread || {};
             renderPhaseSidebar(room);
           }
         },
@@ -2416,8 +2421,11 @@ socket.on("presentation", (presentation) => {
 
 socket.on("global_chat_state", (payload) => {
   globalChatMessages = payload?.messages || [];
-  globalUnreadCount = payload?.unreadCount || 0;
+  globalUnreadCount = Number(payload?.globalUnread) || 0;
   updatePhoneUnreadBadge();
+  if (currentRoomSnapshot) {
+    renderPhaseSidebar(currentRoomSnapshot);
+  }
   if (activeMainView === "global") {
     renderGlobalChat();
   }
@@ -2436,12 +2444,15 @@ socket.on("global_message", (message) => {
 });
 
 socket.on("global_unread", (payload) => {
-  globalUnreadCount = Number(payload?.unreadCount) || 0;
+  globalUnreadCount = Number(payload?.globalUnread) || 0;
   updatePhoneUnreadBadge();
+  if (currentRoomSnapshot) {
+    renderPhaseSidebar(currentRoomSnapshot);
+  }
 });
 
 socket.on("private_unread", (payload) => {
-  unreadCounts = payload?.unreadCounts || {};
+  privateUnread = payload?.privateUnread || {};
   updatePhoneUnreadBadge();
   if (currentRoomSnapshot) {
     renderPhaseSidebar(currentRoomSnapshot);
@@ -2461,7 +2472,7 @@ socket.on("private_chat_state", (payload) => {
     }
   });
   chatHistoryMap.set(payload.recipientId, merged);
-  unreadCounts = payload.unreadCounts || unreadCounts;
+  privateUnread = payload.privateUnread || privateUnread;
   updatePhoneUnreadBadge();
   if (selectedChatId === payload.recipientId) {
     renderPrivateChat(payload.recipientId);

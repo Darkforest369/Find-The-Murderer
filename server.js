@@ -1039,7 +1039,7 @@ function getPrivateChatRoom(socket, code) {
 function emitPrivateUnread(room, player) {
   const targetSocket = io.sockets.sockets.get(player.socketId);
   targetSocket?.emit("private_unread", {
-    unreadCounts: room.unreadCounts[player.playerId] || {},
+    privateUnread: room.privateUnread[player.playerId] || {},
   });
 }
 
@@ -1053,7 +1053,7 @@ function emitPrivateChatState(room, player, recipientId) {
   targetSocket.emit("private_chat_state", {
     recipientId,
     messages: room.privateChats[key] || [],
-    unreadCounts: room.unreadCounts[player.playerId] || {},
+    privateUnread: room.privateUnread[player.playerId] || {},
   });
 }
 
@@ -1066,9 +1066,9 @@ function emitGlobalChatState(room, player) {
   room.globalUnread[player.playerId] = 0;
   targetSocket.emit("global_chat_state", {
     messages: room.globalMessages,
-    unreadCount: 0,
+    globalUnread: 0,
   });
-  targetSocket.emit("global_unread", { unreadCount: 0 });
+  targetSocket.emit("global_unread", { globalUnread: 0 });
 }
 
 function wrongRole(targetRole) {
@@ -1103,7 +1103,7 @@ io.on("connection", (socket) => {
         },
       ],
       privateChats: {},
-      unreadCounts: {},
+      privateUnread: {},
       openChats: {},
       globalMessages: [],
       globalUnread: {},
@@ -1262,7 +1262,7 @@ io.on("connection", (socket) => {
         room.state === "NIGHT_PHASE"
           ? buildNightStepPayload(room, player)
           : null,
-      unreadCounts: room.unreadCounts[player.playerId] || {},
+      privateUnread: room.privateUnread[player.playerId] || {},
     });
   });
 
@@ -1601,8 +1601,8 @@ io.on("connection", (socket) => {
     }
 
     room.openChats[player.playerId] = recipient.playerId;
-    room.unreadCounts[player.playerId] ||= {};
-    room.unreadCounts[player.playerId][recipient.playerId] = 0;
+    room.privateUnread[player.playerId] ||= {};
+    room.privateUnread[player.playerId][recipient.playerId] = 0;
     emitPrivateChatState(room, player, recipient.playerId);
     acknowledge({ ok: true });
   });
@@ -1665,9 +1665,9 @@ io.on("connection", (socket) => {
     room.privateChats[key].push(message);
 
     if (room.openChats[recipient.playerId] !== sender.playerId) {
-      room.unreadCounts[recipient.playerId] ||= {};
-      room.unreadCounts[recipient.playerId][sender.playerId] =
-        (room.unreadCounts[recipient.playerId][sender.playerId] || 0) + 1;
+      room.privateUnread[recipient.playerId] ||= {};
+      room.privateUnread[recipient.playerId][sender.playerId] =
+        (room.privateUnread[recipient.playerId][sender.playerId] || 0) + 1;
       emitPrivateUnread(room, recipient);
     }
 
@@ -1762,20 +1762,17 @@ io.on("connection", (socket) => {
       .filter((player) => player.alive)
       .forEach((player) => {
         const targetSocket = io.sockets.sockets.get(player.socketId);
-        if (!targetSocket) {
-          return;
-        }
-        targetSocket.emit("global_message", message);
         if (
           player.playerId !== sender.playerId &&
           !room.globalOpen[player.playerId]
         ) {
           room.globalUnread[player.playerId] =
             (room.globalUnread[player.playerId] || 0) + 1;
-          targetSocket.emit("global_unread", {
-            unreadCount: room.globalUnread[player.playerId],
+          targetSocket?.emit("global_unread", {
+            globalUnread: room.globalUnread[player.playerId],
           });
         }
+        targetSocket?.emit("global_message", message);
       });
     acknowledge({ ok: true });
   });
@@ -1905,6 +1902,7 @@ io.on("connection", (socket) => {
     socketRooms.delete(socket.id);
     if (player) {
       player.isDisconnected = true;
+      room.globalOpen[player.playerId] = false;
       releasePlayerFromWaits(room, player.playerId);
       emitRoomUpdate(room);
       if (room?.state === "NIGHT_PHASE") {

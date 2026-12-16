@@ -266,11 +266,13 @@ p {
 
 .toast-container {
   position: fixed;
-  top: 18px;
-  left: 18px;
+  top: 12px;
+  left: 12px;
   z-index: 300;
   display: block;
-  width: min(360px, calc(100vw - 36px));
+  width: min(360px, calc(100vw - 24px));
+  margin: 0;
+  padding: 0;
   pointer-events: none;
 }
 
@@ -295,7 +297,7 @@ p {
 
 .toast-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0px);
 }
 
 .toast-entering {
@@ -1699,7 +1701,7 @@ p {
   #app.setup-screen-active .brand-link {
     display: block;
     width: 100%;
-    text-align: right;
+    text-align: left;
   }
 
   .setup-panel {
@@ -1762,7 +1764,7 @@ p {
   }
 
   .toast-container {
-    top: 78px;
+    top: 12px;
   }
 
   .game-layout {
